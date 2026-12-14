@@ -1,0 +1,5 @@
+from middleware.user_profile_middleware import user_profile_middleware
+from .rolling_summary_middleware import summarize_old_messages
+
+
+clinic_middlewares = [user_profile_middleware, summarize_old_messages]

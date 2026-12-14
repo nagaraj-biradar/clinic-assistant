@@ -5,6 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import psycopg
+import bcrypt
 from dotenv import load_dotenv
 
 
@@ -67,6 +68,12 @@ def main() -> None:
                        VALUES ('patient', %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (name, email, phone, dob, plan_id, member_id, david_id, david_id),
                 )
+
+            password_hash = bcrypt.hashpw(b"clinicdemo", bcrypt.gensalt()).decode("utf-8")
+            cur.execute(
+                "UPDATE users SET password_hash = %s, updated_by = %s",
+                (password_hash, david_id),
+            )
 
             doctors = [
                 ("Dr. Anita Rao", "ORTHO", "orthopedics"),

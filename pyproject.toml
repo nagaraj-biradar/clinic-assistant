@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "Clinic assistant database setup"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "bcrypt>=5.1.0",
+    "langchain>=1.6.0",
+    "langchain-groq>=1.2.1",
     "psycopg[binary]>=3.2.0",
     "python-dotenv>=1.0.1",
 ]
