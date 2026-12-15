@@ -1,3 +1,4 @@
+from contextlib import AbstractContextManager
 from pathlib import Path
 import os
 import time
@@ -9,24 +10,28 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
-DATABASE_URL = os.environ.get("DATABASE_URL")
-if not DATABASE_URL:
+database_url = os.environ.get("DATABASE_URL")
+if not database_url:
     raise RuntimeError("DATABASE_URL is not set in .env")
+DATABASE_URL: str = database_url
 
 
 class LazyConnection:
     def __init__(self) -> None:
-        self._connection = None
+        self._connection: psycopg.Connection | None = None
 
-    def cursor(self, *args, **kwargs):
+    def cursor(self, *args, **kwargs) -> psycopg.Cursor:
         return self._get_connection().cursor(*args, **kwargs)
+
+    def transaction(self) -> AbstractContextManager[psycopg.Transaction]:
+        return self._get_connection().transaction()
 
     def close(self) -> None:
         if self._connection is not None:
             self._connection.close()
             self._connection = None
 
-    def _get_connection(self):
+    def _get_connection(self) -> psycopg.Connection:
         if self._connection is not None and not self._connection.closed:
             return self._connection
 
@@ -44,6 +49,7 @@ class LazyConnection:
                         "Check your network and DATABASE_URL."
                     )
                 time.sleep(2)
+        raise RuntimeError("Unable to establish a clinic database connection.")
 
 
 connection = LazyConnection()

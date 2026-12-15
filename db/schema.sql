@@ -102,6 +102,7 @@ CREATE UNIQUE INDEX user_appointments_calendar_active_uq ON user_appointments(ca
 CREATE TABLE user_intake (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES users(id),
+    thread_id text NOT NULL,
     appointment_id bigint REFERENCES user_appointments(id),
     answers jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -110,6 +111,9 @@ CREATE TABLE user_intake (
     updated_by bigint REFERENCES users(id),
     void_sw boolean NOT NULL DEFAULT false
 );
+CREATE UNIQUE INDEX user_intake_active_thread_uq
+    ON user_intake(user_id, thread_id)
+    WHERE void_sw = false AND appointment_id IS NULL;
 CREATE TABLE user_facts (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES users(id), fact text NOT NULL,

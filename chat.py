@@ -1,14 +1,18 @@
 import sys
 from uuid import uuid4
-from dotenv import load_dotenv
-load_dotenv()
 
 import bcrypt
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from agents.clinic_agent import ask
 from models.user import User
+from models.user_memory import ClinicUser
 from repositories.users import find_by_email
+from repositories.user_facts import get_by_user_id as get_user_facts
+from repositories.user_notes import get_by_user_id as get_user_notes
+from repositories.user_preferences import get_by_user_id as get_user_preferences
 
 
 def login() -> User:
@@ -30,6 +34,18 @@ def login() -> User:
             print(f"  {key}: {value}")
         return user
 
+def load_clinic_user(user: User) -> ClinicUser:
+    """Load the user profile, facts, preferences, and notes once after login."""
+    facts = get_user_facts(user.id)
+    preferences = get_user_preferences(user.id)
+    notes = get_user_notes(user.id)
+    return ClinicUser(
+        profile=user.profile_without_password(),
+        facts=facts,
+        preferences=preferences,
+        notes=notes,
+    )
+
 
 def main() -> None:
     reconfigure_stdout = getattr(sys.stdout, "reconfigure", None)
@@ -39,6 +55,9 @@ def main() -> None:
 
     print("Clinic Assistant")
     user = login()
+
+    clinic_user = load_clinic_user(user)
+
     thread_id = str(uuid4())
     while True:
         question = input("You: ").strip()
@@ -47,7 +66,7 @@ def main() -> None:
         if question.lower() in {"exit", "quit"}:
             break
 
-        llm_answer = ask(question, user, thread_id)
+        llm_answer = ask(question, clinic_user, thread_id)
         print(f"Assistant: {llm_answer}")
 
 

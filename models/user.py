@@ -13,6 +13,7 @@ class User:
     insurance_plan_id: int | None
     insurance_member_id: str | None
     insurance_plan_name: str | None
+    insurance_plan_accepted: bool | None
     password_hash: str
     created_at: datetime
     created_by: int | None
@@ -31,6 +32,7 @@ class User:
             "insurance_plan_id": self.insurance_plan_id,
             "insurance_member_id": self.insurance_member_id,
             "insurance_plan_name": self.insurance_plan_name,
+            "insurance_plan_accepted": self.insurance_plan_accepted,
             "created_at": self.created_at,
             "created_by": self.created_by,
             "updated_at": self.updated_at,
