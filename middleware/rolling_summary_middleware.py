@@ -1,7 +1,11 @@
+from groq import RateLimitError
 from langchain.agents.middleware import SummarizationMiddleware
+from langchain_core.messages import AnyMessage, get_buffer_string
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import RunnableLambda
 
+from config.groq_models import GPT_OSS_MODEL, QWEN_MODEL
 
-MODEL =  "groq:openai/gpt-oss-20b"
 
 SUMMARY_PROMPT = """
 <role>
@@ -25,6 +29,7 @@ What does the patient want right now? For example: book an appointment, reschedu
 
 ## APPOINTMENTS
 List every appointment that was discussed, booked, changed or cancelled. For each, include the booking code (like APT-770460), doctor, date, time, reason, and the current status (booked, cancelled, or still being considered). Keep exact dates, times and booking codes. Never round or paraphrase them.
+For available slots still being considered, also keep the exact calendar_id and note which time the patient selected and whether booking confirmation is still pending.
 
 ## INTAKE ANSWERS
 List each intake question that was asked and the patient's exact answer, one per line, as "question: answer". Include allergies, medications, symptoms and anything medical the patient shared. Keep the patient's wording for medical details. Mark any question that was asked but not yet answered.
@@ -55,14 +60,25 @@ Messages to summarize:
 </messages>
 """
 
-# we want to trigger summary at 80% of context window
-# and we want to keep 20% of the latest messages in short term memory, so we can continue the conversation
-## if context window is lets say 100 messages (some xxxx tokens). Opus 5.5 is 1M tokens
-# compaction/summary triggers at 81st message and 0-80th messages are summarized
-# and 81-100th messages are kept in short term memory, so we can continue the conversation
+
+def _format_summary_prompt(messages: list[AnyMessage]) -> str:
+    formatted_messages = get_buffer_string(messages, format="xml")
+    return SUMMARY_PROMPT.format(messages=formatted_messages).rstrip()
+
+
+SUMMARY_CHAIN = (
+    RunnableLambda(_format_summary_prompt)
+    | GPT_OSS_MODEL.with_fallbacks(
+        [QWEN_MODEL],
+        exceptions_to_handle=(RateLimitError,),
+    )
+    | StrOutputParser()
+)
+
 summarize_old_messages = SummarizationMiddleware(
-    model=MODEL,
-    trigger=("fraction", 0.8),
-    keep=("fraction", 0.2),
+    model=GPT_OSS_MODEL,
+    trigger=("tokens", 2500),
+    keep=("tokens", 800),
+    summarizer=SUMMARY_CHAIN,
     summary_prompt=SUMMARY_PROMPT,
 )

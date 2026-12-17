@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo
+
 from langchain.tools import ToolRuntime, tool
 
 from models.clinic_operations import PastVisit
@@ -6,8 +8,13 @@ from repositories import user_visits
 from tools._context import logged_in_user_id
 
 
+CLINIC_TZ = ZoneInfo("America/Los_Angeles")
+
+
 def _format_visit(visit: PastVisit) -> str:
-    starts_at = visit.starts_at.strftime("%A, %B %d, %Y at %I:%M %p %Z")
+    starts_at = visit.starts_at.astimezone(CLINIC_TZ).strftime(
+        "%A, %B %d, %Y at %I:%M %p %Z"
+    )
     return (
         f"Visit ID: {visit.id}\n"
         f"Appointment: {visit.booking_code}\n"

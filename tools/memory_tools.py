@@ -6,13 +6,15 @@ from tools._context import logged_in_user_id
 
 
 @tool
-def get_user_facts(runtime: ToolRuntime[ClinicUser]) -> list[str]:
+def get_user_facts(runtime: ToolRuntime[ClinicUser]) -> str:
     """Get the logged-in patient's saved lasting health facts.
 
     Example: Call this to check whether an allergy such as penicillin is already
     recorded before saving it.
     """
-    return [record.fact for record in runtime.context.facts]
+    return "\n".join(record.fact for record in runtime.context.facts) or (
+        "No saved health facts."
+    )
 
 
 @tool
@@ -35,13 +37,15 @@ def save_user_fact(fact: str, runtime: ToolRuntime[ClinicUser]) -> str:
 
 
 @tool
-def get_user_preferences(runtime: ToolRuntime[ClinicUser]) -> list[str]:
+def get_user_preferences(runtime: ToolRuntime[ClinicUser]) -> str:
     """Get the logged-in patient's saved preferences.
 
     Example: Call this to check whether the patient already prefers morning
     appointments before saving a preference.
     """
-    return [record.preference for record in runtime.context.preferences]
+    return "\n".join(
+        record.preference for record in runtime.context.preferences
+    ) or "No saved preferences."
 
 
 @tool
@@ -67,13 +71,15 @@ def save_user_preference(preference: str, runtime: ToolRuntime[ClinicUser]) -> s
 
 
 @tool
-def get_user_notes(runtime: ToolRuntime[ClinicUser]) -> list[str]:
+def get_user_notes(runtime: ToolRuntime[ClinicUser]) -> str:
     """Get the logged-in patient's saved useful observations.
 
     Example: Call this to check whether the patient's concern about needles is
     already recorded before saving it.
     """
-    return [record.note for record in runtime.context.notes]
+    return "\n".join(record.note for record in runtime.context.notes) or (
+        "No saved notes."
+    )
 
 
 @tool

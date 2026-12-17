@@ -87,6 +87,7 @@ CREATE TABLE user_appointments (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     booking_code text NOT NULL DEFAULT ('APT-' || lpad(floor(random() * 1000000)::bigint::text, 6, '0')),
     user_id bigint NOT NULL REFERENCES users(id),
+    intake_thread_id text,
     calendar_id bigint NOT NULL REFERENCES doctor_calendar(id),
     reason text NOT NULL,
     status text NOT NULL CHECK (status IN ('booked', 'cancelled')),
@@ -103,16 +104,18 @@ CREATE TABLE user_intake (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES users(id),
     thread_id text NOT NULL,
+    question_key text NOT NULL,
+    question text NOT NULL,
+    answer text NOT NULL,
     appointment_id bigint REFERENCES user_appointments(id),
-    answers jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by bigint REFERENCES users(id),
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by bigint REFERENCES users(id),
     void_sw boolean NOT NULL DEFAULT false
 );
-CREATE UNIQUE INDEX user_intake_active_thread_uq
-    ON user_intake(user_id, thread_id)
+CREATE UNIQUE INDEX user_intake_active_question_uq
+    ON user_intake(user_id, thread_id, question_key)
     WHERE void_sw = false AND appointment_id IS NULL;
 CREATE TABLE user_facts (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

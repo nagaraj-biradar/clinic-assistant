@@ -44,6 +44,6 @@ def user_profile_middleware(request: ModelRequest[ClinicUser]) -> str:
         )
     )
     final_prompt = f"{SYSTEM_PROMPT}\n\n{profile_prompt}\n\n{memory_sections}"
-    print("Final system prompt:")
-    print(final_prompt)
+    # print("Final system prompt:")
+    # print(final_prompt)
     return final_prompt

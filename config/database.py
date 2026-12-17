@@ -1,7 +1,8 @@
+import os
+import threading
+import time
 from contextlib import AbstractContextManager
 from pathlib import Path
-import os
-import time
 
 import psycopg
 from dotenv import load_dotenv
@@ -16,9 +17,13 @@ if not database_url:
 DATABASE_URL: str = database_url
 
 
+class DatabaseConnectionError(RuntimeError):
+    """Raised when a database connection cannot be established."""
+
+
 class LazyConnection:
     def __init__(self) -> None:
-        self._connection: psycopg.Connection | None = None
+        self._thread_local = threading.local()
 
     def cursor(self, *args, **kwargs) -> psycopg.Cursor:
         return self._get_connection().cursor(*args, **kwargs)
@@ -27,29 +32,34 @@ class LazyConnection:
         return self._get_connection().transaction()
 
     def close(self) -> None:
-        if self._connection is not None:
-            self._connection.close()
-            self._connection = None
+        connection = getattr(self._thread_local, "connection", None)
+        if connection is not None:
+            connection.close()
+            self._thread_local.connection = None
 
     def _get_connection(self) -> psycopg.Connection:
-        if self._connection is not None and not self._connection.closed:
-            return self._connection
+        connection = getattr(self._thread_local, "connection", None)
+        if connection is not None and not connection.closed:
+            return connection
 
         for attempt in range(3):
             try:
-                self._connection = psycopg.connect(
+                connection = psycopg.connect(
                     DATABASE_URL,
                     connect_timeout=15,
                 )
-                return self._connection
-            except psycopg.OperationalError:
+                self._thread_local.connection = connection
+                return connection
+            except psycopg.OperationalError as exc:
                 if attempt == 2:
-                    raise RuntimeError(
+                    raise DatabaseConnectionError(
                         "Unable to connect to the clinic database. "
                         "Check your network and DATABASE_URL."
-                    )
+                    ) from exc
                 time.sleep(2)
-        raise RuntimeError("Unable to establish a clinic database connection.")
+        raise DatabaseConnectionError(
+            "Unable to establish a clinic database connection."
+        )
 
 
 connection = LazyConnection()

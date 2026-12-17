@@ -53,8 +53,8 @@ next, lets build the tools it needs to do the intake process
   books the chosen calendar slot for the logged-in patient, with the reason for the visit, and returns the booking code.
   in one transaction:
   1. mark the slot booked, only if it is still open
-  2. insert the appointment
-  3. link this chat's intake rows to the appointment (by `user_id`, `thread_id`, `appointment_id is null`)
+  2. insert the appointment and store this chat's ID as `intake_thread_id`
+  3. link this chat's intake rows to the appointment (by `user_id`, `thread_id`, `appointment_id is null`), retaining each intake row's original `thread_id`
   4. call save_user_visit with a summary built from the doctor, slot time, reason and intake answers
 - `get_my_appointments`
   gets all logged in user appointments with the doctor and slot time, order by slot time

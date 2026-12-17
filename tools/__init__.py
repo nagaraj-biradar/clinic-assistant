@@ -8,7 +8,12 @@ from tools.doctor_tools import (
     get_insurance_details,
     get_open_slots_for_doctor,
 )
-from tools.intake_tools import get_intake_answers, save_intake_answer
+from tools.intake_tools import (
+    get_intake_answers,
+    save_intake_answer,
+    save_intake_description,
+    save_intake_response,
+)
 from tools.memory_tools import (
     get_user_facts,
     get_user_notes,
@@ -27,6 +32,8 @@ clinic_tools = [
     get_past_visits,
     get_past_visits_by_id,
     save_intake_answer,
+    save_intake_description,
+    save_intake_response,
     get_intake_answers,
     get_insurance_details,
     get_doctors,

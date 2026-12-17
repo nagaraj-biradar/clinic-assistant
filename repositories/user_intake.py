@@ -1,65 +1,70 @@
 from config.database import connection
+from models.clinic_operations import IntakeAnswer
 
 
-def get_pending_answers(user_id: int, thread_id: str) -> dict[str, object]:
+def get_pending_answers(user_id: int, thread_id: str) -> list[IntakeAnswer]:
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT answers
+                SELECT question_key, question, answer
                 FROM user_intake
                 WHERE user_id = %s
                   AND thread_id = %s
                   AND appointment_id IS NULL
                   AND void_sw = false
+                ORDER BY id
                 """,
                 (user_id, thread_id),
             )
-            row = cursor.fetchone()
-            if row is None:
-                return {}
-            if not isinstance(row, tuple) or not isinstance(row[0], dict):
-                raise RuntimeError("Database returned invalid intake answers.")
-            return row[0]
+            rows = cursor.fetchall()
+            if not isinstance(rows, list):
+                raise RuntimeError("Database returned an invalid intake result set.")
+            answers = []
+            for row in rows:
+                if not isinstance(row, tuple):
+                    raise RuntimeError("Database returned an invalid intake row.")
+                answers.append(IntakeAnswer(*row))
+            return answers
 
 
 def upsert_pending_answer(
     user_id: int,
     thread_id: str,
     question_key: str,
+    question: str,
     user_answer: str,
-) -> dict[str, object]:
+) -> IntakeAnswer:
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
                 """
                 INSERT INTO user_intake
-                    (user_id, thread_id, appointment_id, answers, created_by, updated_by)
-                VALUES (
-                    %s, %s, NULL,
-                    jsonb_build_object(%s::text, %s::text),
-                    %s, %s
-                )
-                ON CONFLICT (user_id, thread_id)
+                    (user_id, thread_id, question_key, question, answer,
+                     appointment_id, created_by, updated_by)
+                VALUES (%s, %s, %s, %s, %s, NULL, %s, %s)
+                ON CONFLICT (user_id, thread_id, question_key)
                     WHERE void_sw = false AND appointment_id IS NULL
                 DO UPDATE SET
-                    answers = user_intake.answers || EXCLUDED.answers,
+                    question = EXCLUDED.question,
+                    answer = EXCLUDED.answer,
                     updated_by = EXCLUDED.updated_by
-                RETURNING answers
+                RETURNING question_key, question, answer
                 """,
                 (
                     user_id,
                     thread_id,
                     question_key,
+                    question,
                     user_answer,
                     user_id,
                     user_id,
                 ),
             )
             row = cursor.fetchone()
-            if not isinstance(row, tuple) or not isinstance(row[0], dict):
-                raise RuntimeError("Database did not return the updated intake answers.")
-            return row[0]
+            if not isinstance(row, tuple):
+                raise RuntimeError("Database did not return the saved intake answer.")
+            return IntakeAnswer(*row)
 
 
 def link_pending_to_appointment(

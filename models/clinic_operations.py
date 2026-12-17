@@ -50,3 +50,10 @@ class PastVisit:
     doctor_name: str
     starts_at: datetime
     ends_at: datetime
+
+
+@dataclass(frozen=True)
+class IntakeAnswer:
+    question_key: str
+    question: str
+    answer: str

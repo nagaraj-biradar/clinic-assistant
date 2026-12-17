@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from config.database import DatabaseConnectionError
 from agents.clinic_agent import ask
 from models.user import User
 from models.user_memory import ClinicUser
@@ -29,9 +30,9 @@ def login() -> User:
             continue
 
         print(f"Welcome, {user.full_name} ({user.role}).")
-        print("User:")
-        for key, value in user.profile_without_password().items():
-            print(f"  {key}: {value}")
+        # print("User:")
+        # for key, value in user.profile_without_password().items():
+        #     print(f"  {key}: {value}")
         return user
 
 def load_clinic_user(user: User) -> ClinicUser:
@@ -71,4 +72,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except DatabaseConnectionError as exc:
+        print(f"Clinic Assistant stopped: {exc}", file=sys.stderr)
+        sys.exit(1)

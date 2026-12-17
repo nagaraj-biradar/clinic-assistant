@@ -13,6 +13,9 @@ Finish one booking before starting another.
    - emergency_contact_name, emergency_contact_phone
    - appointment_preference
    - other_notes (ask if there is anything else the doctor should know)
+     Ask for missing information and wait for the patient's answer. Never call
+     save_intake_answer with an empty, guessed or inferred answer; save only a
+     non-empty answer stated in the patient's latest message.
      If something is already in the patient's facts, confirm it instead of asking
      again, then save it for this visit.
      If the patient shares allergies, medications or past surgeries, also call

@@ -108,23 +108,29 @@ def create_booking(
 
             cursor.execute(
                 """
-                SELECT answers
+                SELECT question, answer
                 FROM user_intake
                 WHERE user_id = %s
                   AND thread_id = %s
                   AND appointment_id IS NULL
                   AND void_sw = false
+                ORDER BY id
                 FOR UPDATE
                 """,
                 (user_id, thread_id),
             )
-            intake_row = cursor.fetchone()
-            if intake_row is None:
-                intake_answers: dict[str, object] = {}
-            elif isinstance(intake_row, tuple) and isinstance(intake_row[0], dict):
-                intake_answers = intake_row[0]
-            else:
-                raise RuntimeError("Database returned invalid intake answers.")
+            intake_rows = cursor.fetchall()
+            if not isinstance(intake_rows, list):
+                raise RuntimeError("Database returned an invalid intake result set.")
+            intake_answers = []
+            for intake_row in intake_rows:
+                if (
+                    not isinstance(intake_row, tuple)
+                    or not isinstance(intake_row[0], str)
+                    or not isinstance(intake_row[1], str)
+                ):
+                    raise RuntimeError("Database returned an invalid intake answer.")
+                intake_answers.append((intake_row[0], intake_row[1]))
 
             cursor.execute(
                 """
@@ -141,11 +147,12 @@ def create_booking(
             cursor.execute(
                 """
                 INSERT INTO user_appointments
-                    (user_id, calendar_id, reason, status, created_by, updated_by)
-                VALUES (%s, %s, %s, 'booked', %s, %s)
+                    (user_id, calendar_id, reason, status, intake_thread_id,
+                     created_by, updated_by)
+                VALUES (%s, %s, %s, 'booked', %s, %s, %s)
                 RETURNING id, booking_code
                 """,
-                (user_id, slot_id, reason, user_id, user_id),
+                (user_id, slot_id, reason, thread_id, user_id, user_id),
             )
             appointment_row = cursor.fetchone()
             if not isinstance(appointment_row, tuple):
@@ -169,7 +176,8 @@ def create_booking(
             if intake_answers:
                 summary_lines.append("Intake answers:")
                 summary_lines.extend(
-                    f"- {key}: {value}" for key, value in intake_answers.items()
+                    f"- {question}: {answer}"
+                    for question, answer in intake_answers
                 )
             user_visits.save_user_visit(
                 user_id,
