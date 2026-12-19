@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 
 import api
 from models.user import User
+from models.user_chat import UserChat
+from models.user_chat_message import UserChatMessage
 from models.user_memory import ClinicUser
 
 
@@ -153,6 +155,121 @@ class ClinicApiTests(unittest.TestCase):
             [call.args[2] for call in ask.call_args_list],
             ["thread-1", "thread-1"],
         )
+
+    def test_start_chat_creates_new_thread_in_session_without_saving_chat(self) -> None:
+        api.sessions["valid-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "old-thread",
+        }
+        with (
+            patch("api.uuid4", return_value=UUID("12345678-1234-5678-1234-567812345678")),
+            patch("api.user_chats.save") as save_chat,
+        ):
+            response = self.client.post(
+                "/chats",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"thread_id": "12345678-1234-5678-1234-567812345678"},
+        )
+        self.assertEqual(
+            api.sessions["valid-token"]["thread_id"],
+            "12345678-1234-5678-1234-567812345678",
+        )
+        save_chat.assert_not_called()
+
+    def test_list_chats_uses_logged_in_user_only(self) -> None:
+        now = datetime.now(timezone.utc)
+        chat = UserChat(
+            id=31,
+            user_id=7,
+            thread_id="thread-1",
+            title="Clinic Visit",
+            created_at=now,
+            created_by=7,
+            updated_at=now,
+            updated_by=7,
+            void_sw=False,
+        )
+        api.sessions["valid-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "thread-1",
+        }
+        with patch("api.user_chats.find_by_user", return_value=[chat]) as find:
+            response = self.client.get(
+                "/chats",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()[0]["thread_id"], "thread-1")
+        self.assertEqual(response.json()[0]["title"], "Clinic Visit")
+        find.assert_called_once_with(7)
+
+    def test_open_chat_returns_messages_and_switches_session_thread(self) -> None:
+        now = datetime.now(timezone.utc)
+        chat = UserChat(
+            id=31,
+            user_id=7,
+            thread_id="thread-1",
+            title="Clinic Visit",
+            created_at=now,
+            created_by=7,
+            updated_at=now,
+            updated_by=7,
+            void_sw=False,
+        )
+        message = UserChatMessage(
+            id=42,
+            chat_id=31,
+            question="How are you?",
+            ai_answer="I am here to help.",
+            message_sent_at=now,
+            response_recvd_at=now,
+            input_tokens=10,
+            output_tokens=8,
+            created_at=now,
+            created_by=7,
+            updated_at=now,
+            updated_by=7,
+            void_sw=False,
+        )
+        api.sessions["valid-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "old-thread",
+        }
+        with (
+            patch("api.user_chats.find_by_thread", return_value=chat),
+            patch("api.user_chat_messages.find_by_chat", return_value=[message]),
+        ):
+            response = self.client.post(
+                "/chats/thread-1/open",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["thread_id"], "thread-1")
+        self.assertEqual(response.json()["messages"][0]["question"], "How are you?")
+        self.assertEqual(response.json()["messages"][0]["ai_answer"], "I am here to help.")
+        self.assertEqual(api.sessions["valid-token"]["thread_id"], "thread-1")
+
+    def test_open_chat_hides_other_users_chats_as_404(self) -> None:
+        api.sessions["valid-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "thread-1",
+        }
+        with patch("api.user_chats.find_by_thread", return_value=None) as find:
+            response = self.client.post(
+                "/chats/other-thread/open",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "Chat not found")
+        find.assert_called_once_with(7, "other-thread")
 
 
 if __name__ == "__main__":
