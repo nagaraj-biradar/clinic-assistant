@@ -5,10 +5,13 @@ description = "Clinic assistant database setup"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "bcrypt>=5.1.0",
+    "fastapi[standard]>=0.168.3",
     "langchain>=1.6.0",
     "langchain-groq>=1.2.1",
+    "langgraph-checkpoint-postgres>=3.3.0",
     "psycopg[binary]>=3.2.0",
     "python-dotenv>=1.0.1",
+    "uvicorn>=0.58.0",
 ]
 
 [tool.uv]

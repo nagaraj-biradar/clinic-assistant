@@ -3,9 +3,13 @@ import threading
 import time
 from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import Any, Generic, TypeVar, cast
 
 import psycopg
+from psycopg.rows import RowFactory, dict_row, tuple_row
 from dotenv import load_dotenv
+
+_Row = TypeVar("_Row")
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,12 +25,22 @@ class DatabaseConnectionError(RuntimeError):
     """Raised when a database connection cannot be established."""
 
 
-class LazyConnection:
-    def __init__(self) -> None:
+class LazyConnection(Generic[_Row]):
+    def __init__(
+        self,
+        *,
+        autocommit: bool = False,
+        row_factory: RowFactory[_Row] = tuple_row,
+    ) -> None:
         self._thread_local = threading.local()
+        self._autocommit = autocommit
+        self._row_factory = row_factory
 
-    def cursor(self, *args, **kwargs) -> psycopg.Cursor:
+    def cursor(self, *args, **kwargs) -> psycopg.Cursor[_Row]:
         return self._get_connection().cursor(*args, **kwargs)
+
+    def get_connection(self) -> psycopg.Connection[_Row]:
+        return self._get_connection()
 
     def transaction(self) -> AbstractContextManager[psycopg.Transaction]:
         return self._get_connection().transaction()
@@ -37,16 +51,21 @@ class LazyConnection:
             connection.close()
             self._thread_local.connection = None
 
-    def _get_connection(self) -> psycopg.Connection:
+    def _get_connection(self) -> psycopg.Connection[_Row]:
         connection = getattr(self._thread_local, "connection", None)
         if connection is not None and not connection.closed:
             return connection
 
         for attempt in range(3):
             try:
-                connection = psycopg.connect(
-                    DATABASE_URL,
-                    connect_timeout=15,
+                connection = cast(
+                    psycopg.Connection[_Row],
+                    psycopg.connect(
+                        DATABASE_URL,
+                        connect_timeout=15,
+                        autocommit=self._autocommit,
+                        row_factory=cast(Any, self._row_factory),
+                    ),
                 )
                 self._thread_local.connection = connection
                 return connection
@@ -62,4 +81,8 @@ class LazyConnection:
         )
 
 
-connection = LazyConnection()
+connection: LazyConnection[tuple[Any, ...]] = LazyConnection(row_factory=tuple_row)
+checkpoint_conn: LazyConnection[dict[str, Any]] = LazyConnection(
+    autocommit=True,
+    row_factory=dict_row,
+)
