@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import psycopg
+from psycopg.rows import dict_row
 
 from config.database import DatabaseConnectionError, LazyConnection
 
@@ -45,6 +46,15 @@ class LazyConnectionTests(unittest.TestCase):
 
         self.assertEqual(connect.call_count, 3)
         self.assertIs(raised.exception.__cause__, connection_error)
+
+    def test_checkpoint_connection_uses_autocommit_and_dict_rows(self) -> None:
+        connection = LazyConnection(autocommit=True, row_factory=dict_row)
+        with patch("config.database.psycopg.connect") as connect:
+            connect.return_value = Mock(closed=False)
+            connection.get_connection()
+
+        self.assertTrue(connect.call_args.kwargs["autocommit"])
+        self.assertIs(connect.call_args.kwargs["row_factory"], dict_row)
 
 
 if __name__ == "__main__":
