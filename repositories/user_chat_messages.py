@@ -9,6 +9,29 @@ _RETURNING = """
 """
 
 
+def find_by_chat(chat_id: int) -> list[UserChatMessage]:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {_RETURNING}
+                FROM user_chat_messages
+                WHERE chat_id = %s AND void_sw = false
+                ORDER BY message_sent_at, id
+                """,
+                (chat_id,),
+            )
+            rows = cursor.fetchall()
+            if not isinstance(rows, list):
+                raise RuntimeError("Database returned an invalid chat message result set.")
+            messages = []
+            for row in rows:
+                if not isinstance(row, tuple):
+                    raise RuntimeError("Database returned an invalid chat message row.")
+                messages.append(UserChatMessage(*row))
+            return messages
+
+
 def create(chat_id: int, question: str, user_id: int) -> UserChatMessage:
     with connection.transaction():
         with connection.cursor() as cursor:

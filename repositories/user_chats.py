@@ -8,6 +8,48 @@ _RETURNING = """
 """
 
 
+def find_by_user(user_id: int) -> list[UserChat]:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {_RETURNING}
+                FROM user_chats
+                WHERE user_id = %s AND void_sw = false
+                ORDER BY updated_at DESC
+                """,
+                (user_id,),
+            )
+            rows = cursor.fetchall()
+            if not isinstance(rows, list):
+                raise RuntimeError("Database returned an invalid chat result set.")
+            chats = []
+            for row in rows:
+                if not isinstance(row, tuple):
+                    raise RuntimeError("Database returned an invalid chat row.")
+                chats.append(UserChat(*row))
+            return chats
+
+
+def find_by_thread(user_id: int, thread_id: str) -> UserChat | None:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {_RETURNING}
+                FROM user_chats
+                WHERE user_id = %s AND thread_id = %s AND void_sw = false
+                """,
+                (user_id, thread_id),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return None
+            if not isinstance(row, tuple):
+                raise RuntimeError("Database returned an invalid chat row.")
+            return UserChat(*row)
+
+
 def save(user_id: int, thread_id: str) -> UserChat:
     with connection.transaction():
         with connection.cursor() as cursor:
