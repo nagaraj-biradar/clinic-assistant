@@ -15,6 +15,7 @@ from models.user_chat import UserChat
 from models.user_chat_message import UserChatMessage
 from models.user_memory import ClinicUser
 from services.chats import ask_and_save, generate_title
+from util.redact import redact
 
 
 def _chat(title: str | None = None) -> UserChat:
@@ -59,6 +60,78 @@ class ChatServiceTests(unittest.TestCase):
             notes=[],
             preferences=[],
         )
+
+    def test_redacts_ssn_before_saving_and_asking(self) -> None:
+        self.assertEqual(
+            redact("My SSN is 123-45-6789."),
+            "My SSN is [REDACTED SSN].",
+        )
+
+    def test_redacts_ssn_at_start_of_ask_and_save(self) -> None:
+        with (
+            patch("services.chats.user_chats.save", return_value=_chat()),
+            patch(
+                "services.chats.user_chat_messages.create",
+                return_value=_message(),
+            ) as create_message,
+            patch(
+                "services.chats.ask_with_tools",
+                return_value={
+                    "reply": "Understood.",
+                    "tool_calls": [],
+                    "input_tokens": 20,
+                    "output_tokens": 10,
+                },
+            ) as ask,
+            patch("services.chats.user_chat_messages.save_answer"),
+            patch("services.chats.generate_title", return_value="Clinic Conversation"),
+            patch("services.chats.user_chats.save_title"),
+        ):
+            ask_and_save(
+                "My SSN is 123-45-6789",
+                self.clinic_user,
+                "thread-1",
+            )
+
+        create_message.assert_called_once_with(
+            31,
+            "My SSN is [REDACTED SSN]",
+            7,
+        )
+        ask.assert_called_once_with(
+            "My SSN is [REDACTED SSN]",
+            self.clinic_user,
+            "thread-1",
+        )
+
+    def test_fixed_reply_with_zero_tokens_does_not_generate_title(self) -> None:
+        with (
+            patch("services.chats.user_chats.save", return_value=_chat()),
+            patch(
+                "services.chats.user_chat_messages.create",
+                return_value=_message(),
+            ),
+            patch(
+                "services.chats.ask_with_tools",
+                return_value={
+                    "reply": "I can only help with clinic appointments.",
+                    "tool_calls": [],
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "intent": "off_topic",
+                    "judge_reason": "The message asks for unrelated information.",
+                },
+            ),
+            patch("services.chats.user_chat_messages.save_answer"),
+            patch("services.chats.generate_title") as generate_title,
+            patch("services.chats.user_chats.save_title") as save_title,
+        ):
+            result = ask_and_save("Capital of France?", self.clinic_user, "thread-1")
+
+        generate_title.assert_not_called()
+        save_title.assert_not_called()
+        self.assertEqual(result["intent"], "off_topic")
+        self.assertIn("unrelated", result["judge_reason"])
 
     def test_saves_question_before_call_and_title_after_answer(self) -> None:
         sequence = Mock()

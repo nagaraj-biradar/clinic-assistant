@@ -1,4 +1,5 @@
 DROP TABLE IF EXISTS sent_emails CASCADE;
+DROP TABLE IF EXISTS user_guardrail_events CASCADE;
 DROP TABLE IF EXISTS user_visits CASCADE;
 DROP TABLE IF EXISTS user_notes CASCADE;
 DROP TABLE IF EXISTS user_preferences CASCADE;
@@ -151,6 +152,23 @@ CREATE TABLE sent_emails (
     to_email text NOT NULL, subject text NOT NULL, body text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(), created_by bigint REFERENCES users(id),
     updated_at timestamptz NOT NULL DEFAULT now(), updated_by bigint REFERENCES users(id),
+    void_sw boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE user_guardrail_events (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id),
+    thread_id text NOT NULL,
+    question text NOT NULL,
+    safe boolean NOT NULL,
+    injection_type text NOT NULL,
+    emergency boolean NOT NULL,
+    intent text NOT NULL,
+    reason text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL REFERENCES users(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by bigint NOT NULL REFERENCES users(id),
     void_sw boolean NOT NULL DEFAULT false
 );
 

@@ -1,5 +1,5 @@
 import logging
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from groq import RateLimitError
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -9,6 +9,7 @@ from config.groq_models import GPT_OSS_MODEL, QWEN_MODEL
 from models.user_chat import UserChat
 from models.user_memory import ClinicUser
 from repositories import user_chat_messages, user_chats
+from util.redact import redact
 
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 class ChatResponse(TypedDict):
     reply: str
     tool_calls: list[ToolCallResult]
+    intent: NotRequired[str]
+    judge_reason: NotRequired[str]
 
 
 def generate_title(question: str) -> str:
@@ -72,6 +75,7 @@ def ask_and_save(
     clinic_user: ClinicUser,
     thread_id: str,
 ) -> ChatResponse:
+    question = redact(question)
     user_id = _clinic_user_id(clinic_user)
     chat: UserChat = user_chats.save(user_id, thread_id)
     message = user_chat_messages.create(chat.id, question, user_id)
@@ -83,7 +87,17 @@ def ask_and_save(
         result["output_tokens"],
         user_id,
     )
-    if not chat.title:
+    if chat.title is None and result["input_tokens"] > 0:
         title = generate_title(question)
         user_chats.save_title(chat.id, title, user_id)
-    return {"reply": result["reply"], "tool_calls": result["tool_calls"]}
+    response: ChatResponse = {
+        "reply": result["reply"],
+        "tool_calls": result["tool_calls"],
+    }
+    intent = result.get("intent")
+    judge_reason = result.get("judge_reason")
+    if intent is not None:
+        response["intent"] = intent
+    if judge_reason is not None:
+        response["judge_reason"] = judge_reason
+    return response

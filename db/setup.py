@@ -136,7 +136,8 @@ def main() -> None:
 
             tables = [
                 "users", "insurance_plans", "doctors", "doctor_calendar", "user_appointments",
-                "user_intake", "user_facts", "user_preferences", "user_notes", "user_visits", "sent_emails",
+                "user_intake", "user_facts", "user_preferences", "user_notes", "user_visits",
+                "sent_emails", "user_guardrail_events",
             ]
             counts = []
             for table in tables:
