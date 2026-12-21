@@ -2,7 +2,7 @@ from langchain.agents import create_agent
 
 from collections.abc import Sequence
 from threading import Lock, local
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 from langchain.agents.middleware import AgentMiddleware, AgentState
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -72,6 +72,8 @@ class AgentTurnResult(TypedDict):
     tool_calls: list[ToolCallResult]
     input_tokens: int
     output_tokens: int
+    intent: NotRequired[str]
+    judge_reason: NotRequired[str]
 
 
 def ask_with_tools(
@@ -118,9 +120,18 @@ def ask_with_tools(
             )
 
     token_usage = get_token_usage(messages)
-    return {
+    guardrail = result.get("guardrail")
+    response: AgentTurnResult = {
         "reply": str(messages[-1].content),
         "tool_calls": tool_calls,
         "input_tokens": token_usage["input_tokens"],
         "output_tokens": token_usage["output_tokens"],
     }
+    if isinstance(guardrail, dict):
+        intent = guardrail.get("intent")
+        judge_reason = guardrail.get("reason")
+        if isinstance(intent, str):
+            response["intent"] = intent
+        if isinstance(judge_reason, str):
+            response["judge_reason"] = judge_reason
+    return response
