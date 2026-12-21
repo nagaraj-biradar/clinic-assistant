@@ -1,4 +1,5 @@
 DROP TABLE IF EXISTS sent_emails CASCADE;
+DROP TABLE IF EXISTS user_output_events CASCADE;
 DROP TABLE IF EXISTS user_guardrail_events CASCADE;
 DROP TABLE IF EXISTS user_visits CASCADE;
 DROP TABLE IF EXISTS user_notes CASCADE;
@@ -165,6 +166,28 @@ CREATE TABLE user_guardrail_events (
     emergency boolean NOT NULL,
     intent text NOT NULL,
     reason text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL REFERENCES users(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by bigint NOT NULL REFERENCES users(id),
+    void_sw boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE user_output_events (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id),
+    thread_id text NOT NULL,
+    question text NOT NULL,
+    reply text NOT NULL,
+    tone_ok boolean NOT NULL,
+    medical_advice boolean NOT NULL,
+    diagnosis boolean NOT NULL,
+    promises boolean NOT NULL,
+    reveals_internals boolean NOT NULL,
+    tool_names_found text,
+    reason text NOT NULL,
+    rewritten_reply text,
+    escalated boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by bigint NOT NULL REFERENCES users(id),
     updated_at timestamptz NOT NULL DEFAULT now(),

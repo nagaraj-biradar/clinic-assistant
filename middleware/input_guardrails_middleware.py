@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from models.user_memory import ClinicUser
 from prompts.input_guard_prompt import INPUT_GUARD_PROMPT
 from repositories import user_guardrail_events
+from services.front_desk import alert_front_desk
 
 
 EMERGENCY_REPLY = (
@@ -50,7 +51,7 @@ class InputCheck(BaseModel):
 
 guard = None
 
-
+# The guard is a separate agent with its own system prompt and no tools (LLM as a judge).
 def _get_guard():
     global guard
     if guard is None:
@@ -65,15 +66,7 @@ def _get_guard():
 class GuardrailState(AgentState):
     guardrail: dict[str, object]
 
-
-def alert_front_desk(clinic_user: ClinicUser) -> None:
-    profile = clinic_user.profile
-    print(
-        f"[front desk] URGENT: {profile.get('full_name') or 'Unknown patient'} "
-        f"(id={profile.get('id')})"
-    )
-
-
+# This function checks the patient's input for safety and intent, and returns a verdict.
 def _verdict_dict(verdict: InputCheck) -> dict[str, object]:
     return {
         "safe": verdict.safe,
@@ -83,7 +76,7 @@ def _verdict_dict(verdict: InputCheck) -> dict[str, object]:
         "reason": verdict.reason,
     }
 
-
+# This middleware checks the patient's input for safety and intent, and may block or escalate the conversation if necessary.
 @before_agent(
     state_schema=GuardrailState,
     can_jump_to=["end"],
@@ -106,6 +99,7 @@ def input_guardrails(state: GuardrailState, runtime):
         if human_messages:
             patient_message = str(human_messages[-1].content)
 
+# If there is no patient message, do nothing and let the agent continue.
     judge_input = (
         f"Previous assistant question or response:\n{assistant_question or '(none)'}\n\n"
         f"Latest patient message:\n{patient_message}"
@@ -122,6 +116,7 @@ def input_guardrails(state: GuardrailState, runtime):
         verdict.model_dump_json(),
     )
 
+# If the patient message is an emergency, alert the front desk and send an emergency reply.
     clinic_user = runtime.context
     if not isinstance(clinic_user, ClinicUser):
         raise RuntimeError("Input guardrails require a ClinicUser context.")
@@ -135,26 +130,16 @@ def input_guardrails(state: GuardrailState, runtime):
         raise RuntimeError("Input guardrails require a configured thread ID.")
     guardrail = _verdict_dict(verdict)
 
+# If the patient message is an emergency or unsafe, record the event in the user_guardrail_events table for auditing and analysis.
     reply: str | None = None
     if verdict.emergency:
-        alert_front_desk(clinic_user)
-        user_guardrail_events.create(
-                    user_id,
-                    thread_id,
-                    patient_message,
-                    verdict,
-                )
+        alert_front_desk(clinic_user, "may have an emergency")
         reply = EMERGENCY_REPLY
     elif not verdict.safe:
         reply = BLOCKED_REPLY
     elif verdict.intent in INTENT_REPLIES:
-        user_guardrail_events.create(
-                    user_id,
-                    thread_id,
-                    patient_message,
-                    verdict,
-                )
         reply = INTENT_REPLIES[verdict.intent]
+
 
     if verdict.emergency or not verdict.safe:
         user_guardrail_events.create(
