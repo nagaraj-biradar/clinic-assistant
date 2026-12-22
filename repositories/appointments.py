@@ -1,4 +1,3 @@
-from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from config.database import connection
@@ -121,7 +120,6 @@ def create_booking(
     calendar_id: int,
     reason: str,
 ) -> AppointmentDetails:
-    now = datetime.now(CLINIC_TZ)
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -135,14 +133,19 @@ def create_booking(
                 WHERE calendar.id = %s
                   AND calendar.status = 'open'
                   AND calendar.void_sw = false
-                  AND calendar.starts_at > %s
+                  AND calendar.starts_at > now()
                 FOR UPDATE OF calendar
                 """,
-                (calendar_id, now),
+                (calendar_id,),
             )
             slot_row = cursor.fetchone()
             if not isinstance(slot_row, tuple):
-                raise ValueError("That appointment slot is no longer available.")
+                from tools.errors import ToolError
+
+                raise ToolError(
+                    f"Slot {calendar_id} is not available or is in the past. "
+                    "Ask the user to pick another slot."
+                )
             slot_id, doctor_id, doctor_name, starts_at, ends_at = slot_row
 
             cursor.execute(
@@ -181,7 +184,12 @@ def create_booking(
                 (user_id, slot_id),
             )
             if cursor.fetchone() is None:
-                raise ValueError("That appointment slot is no longer available.")
+                from tools.errors import ToolError
+
+                raise ToolError(
+                    f"Slot {calendar_id} is not available or is in the past. "
+                    "Ask the user to pick another slot."
+                )
 
             cursor.execute(
                 """
@@ -235,6 +243,48 @@ def create_booking(
                 reason=reason,
                 status="booked",
             )
+
+
+def find_all_details() -> list[dict[str, object]]:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT patient.full_name, doctor.full_name,
+                       calendar.starts_at, calendar.ends_at,
+                       appointment.reason, appointment.status
+                FROM user_appointments AS appointment
+                JOIN users AS patient
+                    ON patient.id = appointment.user_id
+                    AND patient.void_sw = false
+                JOIN doctor_calendar AS calendar
+                    ON calendar.id = appointment.calendar_id
+                    AND calendar.void_sw = false
+                JOIN doctors AS doctor
+                    ON doctor.id = calendar.doctor_id
+                    AND doctor.void_sw = false
+                WHERE appointment.void_sw = false
+                ORDER BY calendar.starts_at
+                """
+            )
+            rows = cursor.fetchall()
+            if not isinstance(rows, list):
+                raise RuntimeError("Database returned an invalid appointment result set.")
+            results: list[dict[str, object]] = []
+            for row in rows:
+                if not isinstance(row, tuple):
+                    raise RuntimeError("Database returned an invalid appointment row.")
+                results.append(
+                    {
+                        "patient_name": row[0],
+                        "doctor_name": row[1],
+                        "starts_at": row[2],
+                        "ends_at": row[3],
+                        "reason": row[4],
+                        "status": row[5],
+                    }
+                )
+            return results
 
 
 def cancel_for_user(

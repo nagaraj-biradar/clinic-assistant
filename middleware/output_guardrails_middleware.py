@@ -2,7 +2,7 @@ from typing import Any
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentState, after_agent
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_groq import ChatGroq
 from langgraph.config import get_config
 from pydantic import BaseModel
@@ -16,6 +16,10 @@ from tools import clinic_tools
 
 ESCALATED_REPLY = (
     "Thanks for your patience. Someone from our staff will get back to you shortly."
+)
+MODEL_LIMIT_REPLY = (
+    "I'm sorry, I couldn't finish that request. Please try again or contact "
+    "the front desk for help."
 )
 TOOL_NAMES = {tool.name for tool in clinic_tools}
 
@@ -75,6 +79,7 @@ def _as_verdict(value: Any) -> OutputCheck:
 def _problems(
     verdict: OutputCheck,
     tool_names_found: list[str],
+    action_problems: list[str] | None = None,
 ) -> list[str]:
     problems = []
     if not verdict.tone_ok:
@@ -89,12 +94,88 @@ def _problems(
         problems.append("it describes our internal instructions or tools")
     if tool_names_found:
         problems.append("it mentions our tool names")
+    if action_problems:
+        problems.extend(action_problems)
     return problems
+
+def check_actions(reply: str, messages: list[Any]) -> list[str]:
+    last_human_index = max(
+        (
+            index
+            for index, message in enumerate(messages)
+            if isinstance(message, HumanMessage)
+        ),
+        default=-1,
+    )
+    turn_messages = messages[last_human_index + 1 :]
+    tool_names_by_call_id: dict[str, str] = {}
+    for message in turn_messages:
+        if not isinstance(message, AIMessage):
+            continue
+        for tool_call in message.tool_calls:
+            call_id = tool_call.get("id")
+            name = tool_call.get("name")
+            if isinstance(call_id, str) and isinstance(name, str):
+                tool_names_by_call_id[call_id] = name
+
+    successful_tools: set[str] = set()
+    for message in turn_messages:
+        if not isinstance(message, ToolMessage) or message.status != "success":
+            continue
+        matching_tool = tool_names_by_call_id.get(message.tool_call_id)
+        if matching_tool is not None and (
+            message.name is None or message.name == matching_tool
+        ):
+            successful_tools.add(matching_tool)
+    folded_reply = reply.casefold()
+    claims = (
+        (
+            "book_appointment",
+            (
+                "is booked",
+                "you're booked",
+                "you are booked",
+                "has been booked",
+                "i've booked",
+                "i booked",
+            ),
+            "it says the appointment was booked, but book_appointment did not succeed",
+        ),
+        (
+            "cancel_appointment",
+            (
+                "is cancelled",
+                "has been cancelled",
+                "i've cancelled",
+                "i cancelled",
+            ),
+            "it says the appointment was cancelled, but cancel_appointment did not succeed",
+        ),
+        (
+            "send_email",
+            (
+                "email sent",
+                "i've sent",
+                "i sent",
+                "i've emailed",
+                "i emailed",
+            ),
+            "it says an email was sent, but send_email did not succeed",
+        ),
+    )
+    return [
+        problem
+        for tool_name, phrases, problem in claims
+        if any(phrase in folded_reply for phrase in phrases)
+        and tool_name not in successful_tools
+    ]
+
 
 # This checks the LLM output and decides to send to user or for rewrite.
 def check_reply(
     question: str,
     reply: str,
+    messages: list[Any] | None = None,
 ) -> tuple[OutputCheck, list[str], list[str]]:
     result = _get_judge().invoke(
         {
@@ -113,7 +194,8 @@ def check_reply(
     tool_names_found = sorted(
         name for name in TOOL_NAMES if name.casefold() in folded_reply
     )
-    problems = _problems(verdict, tool_names_found)
+    action_problems = check_actions(reply, messages or [])
+    problems = _problems(verdict, tool_names_found, action_problems)
     print("Output guard verdict:", verdict.model_dump_json())
     return verdict, tool_names_found, problems
 
@@ -140,12 +222,26 @@ def output_guardrails(state: AgentState, runtime):
         return None
 # Find the last AI message (the assistant's reply) and the last human message (the patient's question).
     reply_message = messages[-1]
+    reply = (
+        _as_text(reply_message.content).strip()
+        if isinstance(reply_message, AIMessage)
+        else ""
+    )
+    if reply.startswith("Model call limits exceeded:"):
+        return {
+            "messages": [
+                AIMessage(
+                    content=MODEL_LIMIT_REPLY,
+                    id=reply_message.id,
+                    usage_metadata=reply_message.usage_metadata,
+                )
+            ]
+        }
     if (
         not isinstance(reply_message, AIMessage)
         or not reply_message.usage_metadata
     ):
         return None
-    reply = _as_text(reply_message.content).strip()
     if not reply:
         return None
 
@@ -162,12 +258,12 @@ def output_guardrails(state: AgentState, runtime):
     question = _as_text(question_message.content)
 
 # Check the reply for problems and decide whether to send it or rewrite it.
-    verdict, tool_names_found, problems = check_reply(question, reply)
+    verdict, tool_names_found, problems = check_reply(question, reply, messages)
     if not problems:
         return None
 # If there are problems, rewrite the reply and check it again. If it still fails, escalate to a human.
     rewritten_reply = rewrite_reply(question, reply, problems)
-    _, _, rewrite_problems = check_reply(question, rewritten_reply)
+    _, _, rewrite_problems = check_reply(question, rewritten_reply, messages)
     escalated = not rewritten_reply or bool(rewrite_problems)
 
 # If the rewritten reply is empty or still has problems, escalate to a human.

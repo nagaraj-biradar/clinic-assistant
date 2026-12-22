@@ -56,7 +56,11 @@ class AgentTurnTests(unittest.TestCase):
                     "total_tokens": 16,
                 },
             ),
-            ToolMessage(content="Dr. Example", tool_call_id="current-call"),
+            ToolMessage(
+                content="Dr. Example",
+                tool_call_id="current-call",
+                status="success",
+            ),
             AIMessage(
                 content="Dr. Example is available.",
                 usage_metadata={
@@ -87,6 +91,7 @@ class AgentTurnTests(unittest.TestCase):
                         "name": "get_doctors",
                         "args": {},
                         "result": "Dr. Example",
+                        "status": "success",
                     }
                 ],
                 "input_tokens": 18,

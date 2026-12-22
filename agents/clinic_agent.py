@@ -2,7 +2,7 @@ from langchain.agents import create_agent
 
 from collections.abc import Sequence
 from threading import Lock, local
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, Literal, NotRequired, TypedDict, cast
 
 from langchain.chat_models import init_chat_model
 from langchain.agents.middleware import AgentMiddleware, AgentState
@@ -70,6 +70,7 @@ class ToolCallResult(TypedDict):
     name: str
     args: dict[str, Any]
     result: str
+    status: Literal["success", "error"]
 
 
 class AgentTurnResult(TypedDict):
@@ -109,7 +110,7 @@ def build_result(result: GraphOutput[Any]) -> AgentTurnResult:
     )
     turn_messages = messages[last_human_index + 1 :]
     results_by_call_id = {
-        message.tool_call_id: str(message.content)
+        message.tool_call_id: message
         for message in turn_messages
         if isinstance(message, ToolMessage)
     }
@@ -122,11 +123,13 @@ def build_result(result: GraphOutput[Any]) -> AgentTurnResult:
             call_id = tool_call["id"]
             if call_id is None or call_id not in results_by_call_id:
                 continue
+            tool_result = results_by_call_id[call_id]
             tool_calls.append(
                 {
                     "name": tool_call["name"],
                     "args": tool_call["args"],
-                    "result": results_by_call_id[call_id],
+                    "result": str(tool_result.content),
+                    "status": tool_result.status,
                 }
             )
 

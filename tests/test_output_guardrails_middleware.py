@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("GROQ_API_KEY", "test")
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from middleware import output_guardrails_middleware as output_guard
 from models.user_memory import ClinicUser
@@ -71,11 +71,31 @@ class OutputGuardrailTests(unittest.TestCase):
         verdict = _verdict()
         judge = Mock()
         judge.invoke.return_value = {"structured_response": verdict}
+        messages = [
+            HumanMessage(content="Can you confirm my appointment?"),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "book_appointment",
+                        "args": {"calendar_id": 45},
+                        "id": "booking-call",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            ToolMessage(
+                content="Appointment booked.",
+                tool_call_id="booking-call",
+                status="success",
+            ),
+        ]
 
         with patch.object(output_guard, "_get_judge", return_value=judge):
             _, tool_names_found, problems = output_guard.check_reply(
                 "Can you confirm my appointment?",
                 "You're booked with Dr. Rao on Friday at 10am.",
+                messages,
             )
 
         self.assertEqual(tool_names_found, [])

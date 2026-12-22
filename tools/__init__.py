@@ -1,3 +1,4 @@
+from tools.admin_tools import get_all_bookings
 from tools.appointment_tools import (
     book_appointment,
     cancel_appointment,
@@ -28,6 +29,7 @@ from tools.visit_tools import get_past_visits, get_past_visits_by_id
 
 
 clinic_tools = [
+    get_all_bookings,
     get_current_datetime,
     get_past_visits,
     get_past_visits_by_id,

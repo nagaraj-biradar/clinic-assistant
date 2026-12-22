@@ -8,6 +8,7 @@ from langchain_core.tools import StructuredTool
 from models.user_memory import ClinicUser
 from repositories import user_intake
 from tools._context import current_thread_id, logged_in_user_id
+from tools.errors import ToolError
 
 
 INTAKE_FIELDS = {
@@ -63,7 +64,7 @@ def save_intake_answer(
     question_text = question_text.strip()
     user_answer = user_answer.strip()
     if question_key not in INTAKE_FIELDS:
-        return "Not saved: use a supported intake question key."
+        raise ToolError("Not saved: use a supported intake question key.")
     if not question_text or not user_answer:
         return "Not saved: ask the patient and wait for a non-empty answer."
     if not _answer_was_stated_by_patient(user_answer, runtime):

@@ -6,6 +6,7 @@ from models.clinic_operations import AppointmentDetails
 from models.user_memory import ClinicUser
 from repositories import appointments
 from tools._context import current_thread_id, logged_in_user_id
+from tools.errors import ToolError
 
 
 CLINIC_TZ = ZoneInfo("America/Los_Angeles")
@@ -36,10 +37,10 @@ def book_appointment(
     slot 42 for "annual checkup".
     """
     if calendar_id < 1:
-        raise ValueError("Calendar ID must be a positive integer.")
+        raise ToolError("Calendar ID must be a positive integer.")
     reason = reason.strip()
     if not reason:
-        raise ValueError("Appointment reason cannot be empty.")
+        raise ToolError("Appointment reason cannot be empty.")
 
     appointment = appointments.create_booking(
         logged_in_user_id(runtime),
@@ -76,11 +77,13 @@ def cancel_appointment(
     """
     booking_code = booking_code.strip()
     if not booking_code:
-        raise ValueError("Booking code cannot be empty.")
+        raise ToolError("Booking code cannot be empty.")
     cancelled = appointments.cancel_for_user(
         logged_in_user_id(runtime),
         booking_code,
     )
     if cancelled is None:
-        return "No booked appointment with that code was found for your account."
+        raise ToolError(
+            "No booked appointment with that code was found for your account."
+        )
     return f"Appointment cancelled successfully. {_format_appointment(cancelled)}"
