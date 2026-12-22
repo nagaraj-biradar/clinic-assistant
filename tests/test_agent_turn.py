@@ -6,8 +6,9 @@ os.environ.setdefault("GROQ_API_KEY", "test")
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.types import GraphOutput
 
-from agents.clinic_agent import ask_with_tools
+from agents.clinic_agent import PAUSED_REPLY, ask_with_tools, build_result
 from models.user_memory import ClinicUser
 
 
@@ -66,7 +67,9 @@ class AgentTurnTests(unittest.TestCase):
             ),
         ]
         fake_agent = Mock()
-        fake_agent.invoke.return_value = {"messages": messages}
+        fake_agent.invoke.return_value = GraphOutput(
+            value={"messages": messages, "intent": "appointments"}
+        )
 
         with patch("agents.clinic_agent._get_agent", return_value=fake_agent):
             result = ask_with_tools(
@@ -88,8 +91,47 @@ class AgentTurnTests(unittest.TestCase):
                 ],
                 "input_tokens": 18,
                 "output_tokens": 9,
+                "paused": None,
+                "intent": "appointments",
+                "judge_reason": None,
+                "rejected_response": None,
+                "new_response": None,
             },
         )
+        self.assertEqual(
+            fake_agent.invoke.call_args.kwargs["version"],
+            "v2",
+        )
+
+    def test_build_result_extracts_pending_human_approval(self) -> None:
+        action_request = {
+            "name": "book_appointment",
+            "args": {"calendar_id": 42, "reason": "knee pain"},
+        }
+        state = {
+            "messages": [
+                HumanMessage(content="Please book that slot."),
+                AIMessage(
+                    content="",
+                    usage_metadata={
+                        "input_tokens": 8,
+                        "output_tokens": 3,
+                        "total_tokens": 11,
+                    },
+                ),
+            ]
+        }
+        interrupt = Mock(value={"action_requests": [action_request]})
+
+        result = build_result(GraphOutput(value=state, interrupts=(interrupt,)))
+
+        self.assertEqual(result["reply"], PAUSED_REPLY)
+        self.assertEqual(result["paused"], {
+            "tool_name": "book_appointment",
+            "args": {"calendar_id": 42, "reason": "knee pain"},
+        })
+        self.assertIsNone(result["rejected_response"])
+        self.assertIsNone(result["new_response"])
 
 
 if __name__ == "__main__":

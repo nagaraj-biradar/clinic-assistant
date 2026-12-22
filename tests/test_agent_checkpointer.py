@@ -15,15 +15,15 @@ class AgentCheckpointerTests(unittest.TestCase):
         clinic_agent._agent_local.agent = None
         clinic_agent._checkpointer_setup_complete = False
 
-        fake_connection = Mock()
+        fake_pool = Mock()
         fake_checkpointer = Mock()
         fake_agent = Mock()
         try:
             with (
                 patch.object(
-                    clinic_agent.checkpoint_conn,
-                    "get_connection",
-                    return_value=fake_connection,
+                    clinic_agent,
+                    "get_checkpoint_pool",
+                    return_value=fake_pool,
                 ),
                 patch.object(
                     clinic_agent,
@@ -41,7 +41,7 @@ class AgentCheckpointerTests(unittest.TestCase):
 
             self.assertIs(first, fake_agent)
             self.assertIs(second, fake_agent)
-            saver_factory.assert_called_once_with(fake_connection)
+            saver_factory.assert_called_once_with(fake_pool)
             fake_checkpointer.setup.assert_called_once_with()
             agent_factory.assert_called_once_with(fake_checkpointer)
         finally:

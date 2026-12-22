@@ -99,8 +99,14 @@ def input_guardrails(state: GuardrailState, runtime):
         if human_messages:
             patient_message = str(human_messages[-1].content)
 
+    clinic_user = runtime.context
+    if not isinstance(clinic_user, ClinicUser):
+        raise RuntimeError("Input guardrails require a ClinicUser context.")
+    role = "admin" if clinic_user.user.get("role") == "admin" else "patient"
+
 # If there is no patient message, do nothing and let the agent continue.
     judge_input = (
+        f"User's role: {role}\n\n"
         f"Previous assistant question or response:\n{assistant_question or '(none)'}\n\n"
         f"Latest patient message:\n{patient_message}"
     )
@@ -117,9 +123,6 @@ def input_guardrails(state: GuardrailState, runtime):
     )
 
 # If the patient message is an emergency, alert the front desk and send an emergency reply.
-    clinic_user = runtime.context
-    if not isinstance(clinic_user, ClinicUser):
-        raise RuntimeError("Input guardrails require a ClinicUser context.")
     user_id = clinic_user.profile.get("id")
     if not isinstance(user_id, int) or isinstance(user_id, bool):
         raise RuntimeError("Clinic user profile is missing a valid user ID.")

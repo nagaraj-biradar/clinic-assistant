@@ -151,6 +151,7 @@ dependencies = [
     { name = "langchain-openai" },
     { name = "langgraph-checkpoint-postgres" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "psycopg-pool" },
     { name = "python-dotenv" },
     { name = "uvicorn" },
 ]
@@ -164,6 +165,7 @@ requires-dist = [
     { name = "langchain-openai", specifier = ">=1.8.11" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.3.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2.0" },
+    { name = "psycopg-pool", specifier = ">=3.3.4" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]

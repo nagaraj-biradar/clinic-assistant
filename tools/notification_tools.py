@@ -10,13 +10,19 @@ from tools._context import logged_in_user_id
 CLINIC_TZ = ZoneInfo("America/Los_Angeles")
 
 
+def email_subject(booking_code: str) -> str:
+    return f"Your appointment {booking_code}"
+
+
 @tool
 def send_email(
     booking_code: str,
     runtime: ToolRuntime[ClinicUser],
+    note: str = "",
 ) -> str:
     """Record a simulated appointment confirmation email for this patient.
 
+    note: leave empty. Only the front desk adds a note.
     Example: After booking, send the confirmation for "APT-770460".
     """
     booking_code = booking_code.strip()
@@ -34,13 +40,16 @@ def send_email(
 
     starts_at = appointment.starts_at.astimezone(CLINIC_TZ)
     ends_at = appointment.ends_at.astimezone(CLINIC_TZ)
-    subject = f"Appointment confirmation: {appointment.booking_code}"
+    subject = email_subject(appointment.booking_code)
     body = (
         f"Your appointment with {appointment.doctor_name} is scheduled for "
         f"{starts_at:%A, %B %d, %Y at %I:%M %p}–{ends_at:%I:%M %p %Z}.\n"
         f"Reason: {appointment.reason}\n"
         f"Booking code: {appointment.booking_code}"
     )
+    note = note.strip()
+    if note:
+        body += f"\nNote from the clinic: {note}"
     sent_emails.create(
         user_id,
         appointment.id,

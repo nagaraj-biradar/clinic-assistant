@@ -76,6 +76,45 @@ def find_booked_for_user(
             return AppointmentDetails(*row)
 
 
+def find_details_by_booking_code(
+    user_id: int,
+    booking_code: str,
+) -> dict[str, object] | None:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT appointment.booking_code, doctor.full_name,
+                       doctor.speciality, calendar.starts_at,
+                       appointment.reason
+                FROM user_appointments AS appointment
+                JOIN doctor_calendar AS calendar
+                    ON calendar.id = appointment.calendar_id
+                    AND calendar.void_sw = false
+                JOIN doctors AS doctor
+                    ON doctor.id = calendar.doctor_id
+                    AND doctor.void_sw = false
+                WHERE appointment.user_id = %s
+                  AND appointment.booking_code = %s
+                  AND appointment.status = 'booked'
+                  AND appointment.void_sw = false
+                """,
+                (user_id, booking_code),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return None
+            if not isinstance(row, tuple):
+                raise RuntimeError("Database returned invalid booking details.")
+            return {
+                "booking_code": row[0],
+                "doctor_name": row[1],
+                "speciality": row[2],
+                "starts_at": row[3],
+                "reason": row[4],
+            }
+
+
 def create_booking(
     user_id: int,
     thread_id: str,

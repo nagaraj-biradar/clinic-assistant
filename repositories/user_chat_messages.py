@@ -55,7 +55,10 @@ def save_answer(
     input_tokens: int,
     output_tokens: int,
     user_id: int,
+    *,
+    updated_by: int | None = None,
 ) -> UserChatMessage:
+    audit_user_id = updated_by if updated_by is not None else user_id
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -70,7 +73,14 @@ def save_answer(
                 WHERE id = %s AND created_by = %s AND void_sw = false
                 RETURNING {_RETURNING}
                 """,
-                (ai_answer, input_tokens, output_tokens, user_id, message_id, user_id),
+                (
+                    ai_answer,
+                    input_tokens,
+                    output_tokens,
+                    audit_user_id,
+                    message_id,
+                    user_id,
+                ),
             )
             row = cursor.fetchone()
             if not isinstance(row, tuple):

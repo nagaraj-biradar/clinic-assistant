@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Generic, TypeVar, cast
 
 import psycopg
+from psycopg_pool import ConnectionPool
 from psycopg.rows import RowFactory, dict_row, tuple_row
 from dotenv import load_dotenv
 
@@ -86,3 +87,22 @@ checkpoint_conn: LazyConnection[dict[str, Any]] = LazyConnection(
     autocommit=True,
     row_factory=dict_row,
 )
+
+_checkpoint_pool_lock = threading.Lock()
+_checkpoint_pool: ConnectionPool[dict[str, Any]] | None = None
+
+
+def get_checkpoint_pool() -> ConnectionPool[dict[str, Any]]:
+    global _checkpoint_pool
+    with _checkpoint_pool_lock:
+        if _checkpoint_pool is None:
+            pool = ConnectionPool(
+                DATABASE_URL,
+                kwargs={"autocommit": True, "row_factory": dict_row},
+                min_size=1,
+                max_size=10,
+                open=False,
+            )
+            pool.open(wait=True, timeout=15)
+            _checkpoint_pool = pool
+        return _checkpoint_pool
