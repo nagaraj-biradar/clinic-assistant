@@ -12,6 +12,7 @@ def user_profile_middleware(request: ModelRequest[ClinicUser]) -> str:
     context = request.runtime.context
     clinic_user = context if isinstance(context, ClinicUser) else None
     profile_data = clinic_user.profile if clinic_user else {}
+    role = "admin" if profile_data.get("role") == "admin" else "patient"
     date_of_birth_value = profile_data.get("date_of_birth")
     date_of_birth = (
         date_of_birth_value.isoformat()
@@ -22,6 +23,7 @@ def user_profile_middleware(request: ModelRequest[ClinicUser]) -> str:
     profile_prompt = (
         "<user_profile>\n"
         f"Name: {escape(str(profile_data.get('full_name') or 'Not provided'))}\n"
+        f"Authenticated role: {role}\n"
         f"Email: {escape(str(profile_data.get('email') or 'Not provided'))}\n"
         f"Phone: {escape(str(profile_data.get('phone') or 'Not provided'))}\n"
         f"Date of birth: {escape(str(date_of_birth))}\n"

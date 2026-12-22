@@ -38,8 +38,17 @@ def _user() -> User:
     )
 
 
-def _clinic_user() -> ClinicUser:
-    return ClinicUser(profile={"id": 7, "full_name": "Priya Example"}, facts=[], notes=[], preferences=[])
+def _clinic_user(role: str = "patient", user_id: int = 7) -> ClinicUser:
+    return ClinicUser(
+        profile={
+            "id": user_id,
+            "full_name": "Priya Example",
+            "role": role,
+        },
+        facts=[],
+        notes=[],
+        preferences=[],
+    )
 
 
 class ClinicApiTests(unittest.TestCase):
@@ -244,6 +253,7 @@ class ClinicApiTests(unittest.TestCase):
         with (
             patch("api.user_chats.find_by_thread", return_value=chat),
             patch("api.user_chat_messages.find_by_chat", return_value=[message]),
+            patch("api.user_approvals.is_waiting", return_value=False),
         ):
             response = self.client.post(
                 "/chats/thread-1/open",
@@ -254,7 +264,128 @@ class ClinicApiTests(unittest.TestCase):
         self.assertEqual(response.json()["thread_id"], "thread-1")
         self.assertEqual(response.json()["messages"][0]["question"], "How are you?")
         self.assertEqual(response.json()["messages"][0]["ai_answer"], "I am here to help.")
+        self.assertFalse(response.json()["waiting_for_approval"])
         self.assertEqual(api.sessions["valid-token"]["thread_id"], "thread-1")
+
+    def test_get_chat_messages_does_not_change_session_thread(self) -> None:
+        now = datetime.now(timezone.utc)
+        chat = UserChat(
+            id=31,
+            user_id=7,
+            thread_id="thread-1",
+            title="Clinic Visit",
+            created_at=now,
+            created_by=7,
+            updated_at=now,
+            updated_by=7,
+            void_sw=False,
+        )
+        api.sessions["valid-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "current-thread",
+        }
+        with (
+            patch("api.user_chats.find_by_thread", return_value=chat),
+            patch("api.user_chat_messages.find_by_chat", return_value=[]),
+            patch("api.user_approvals.is_waiting", return_value=True),
+        ):
+            response = self.client.get(
+                "/chats/thread-1/messages",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["waiting_for_approval"])
+        self.assertEqual(
+            api.sessions["valid-token"]["thread_id"],
+            "current-thread",
+        )
+
+    def test_admin_approvals_requires_admin_role_from_session(self) -> None:
+        api.sessions["patient-token"] = {
+            "clinic_user": _clinic_user(),
+            "thread_id": "thread-1",
+        }
+        response = self.client.get(
+            "/admin/approvals",
+            headers={"Authorization": "Bearer patient-token"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+        api.sessions["admin-token"] = {
+            "clinic_user": _clinic_user(role="admin", user_id=1),
+            "thread_id": "thread-admin",
+        }
+        with patch("api.list_pending", return_value=[{"id": 12}]) as list_pending:
+            response = self.client.get(
+                "/admin/approvals",
+                headers={"Authorization": "Bearer admin-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{"id": 12}])
+        list_pending.assert_called_once_with()
+
+    def test_admin_decision_requires_edit_args_and_reject_reason(self) -> None:
+        api.sessions["admin-token"] = {
+            "clinic_user": _clinic_user(role="admin", user_id=1),
+            "thread_id": "thread-admin",
+        }
+        headers = {"Authorization": "Bearer admin-token"}
+
+        edit_response = self.client.post(
+            "/admin/approvals/12/decide",
+            headers=headers,
+            json={"decision": "edit"},
+        )
+        reject_response = self.client.post(
+            "/admin/approvals/12/decide",
+            headers=headers,
+            json={"decision": "reject", "reason": "  "},
+        )
+
+        self.assertEqual(edit_response.status_code, 400)
+        self.assertEqual(reject_response.status_code, 400)
+
+    def test_admin_decision_maps_already_decided_to_409(self) -> None:
+        api.sessions["admin-token"] = {
+            "clinic_user": _clinic_user(role="admin", user_id=1),
+            "thread_id": "thread-admin",
+        }
+        with patch("api.decide_approval", side_effect=api.AlreadyDecided):
+            response = self.client.post(
+                "/admin/approvals/12/decide",
+                headers={"Authorization": "Bearer admin-token"},
+                json={"decision": "approve"},
+            )
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_admin_decision_maps_missing_and_resume_failure(self) -> None:
+        api.sessions["admin-token"] = {
+            "clinic_user": _clinic_user(role="admin", user_id=1),
+            "thread_id": "thread-admin",
+        }
+        headers = {"Authorization": "Bearer admin-token"}
+        with patch("api.decide_approval", side_effect=api.ApprovalNotFound):
+            missing = self.client.post(
+                "/admin/approvals/12/decide",
+                headers=headers,
+                json={"decision": "approve"},
+            )
+        with patch("api.decide_approval", side_effect=api.ResumeFailed):
+            failed = self.client.post(
+                "/admin/approvals/12/decide",
+                headers=headers,
+                json={"decision": "approve"},
+            )
+
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(failed.status_code, 502)
+        self.assertEqual(
+            failed.json()["detail"],
+            "The assistant could not carry on. Please try again.",
+        )
 
     def test_open_chat_hides_other_users_chats_as_404(self) -> None:
         api.sessions["valid-token"] = {

@@ -60,6 +60,12 @@ class ChatServiceTests(unittest.TestCase):
             notes=[],
             preferences=[],
         )
+        self.waiting_patch = patch(
+            "services.chats.user_approvals.is_waiting",
+            return_value=False,
+        )
+        self.waiting_patch.start()
+        self.addCleanup(self.waiting_patch.stop)
 
     def test_redacts_ssn_before_saving_and_asking(self) -> None:
         self.assertEqual(
@@ -132,6 +138,7 @@ class ChatServiceTests(unittest.TestCase):
         save_title.assert_not_called()
         self.assertEqual(result["intent"], "off_topic")
         self.assertIn("unrelated", result["judge_reason"])
+        self.assertFalse(result["waiting_for_approval"])
 
     def test_saves_question_before_call_and_title_after_answer(self) -> None:
         sequence = Mock()
@@ -172,7 +179,11 @@ class ChatServiceTests(unittest.TestCase):
 
         self.assertEqual(
             result,
-            {"reply": "Dr. Example is available.", "tool_calls": []},
+            {
+                "reply": "Dr. Example is available.",
+                "tool_calls": [],
+                "waiting_for_approval": False,
+            },
         )
         self.assertEqual(
             sequence.mock_calls,
@@ -206,6 +217,62 @@ class ChatServiceTests(unittest.TestCase):
         create_message.assert_called_once()
         save_answer.assert_not_called()
         generate_title.assert_not_called()
+
+    def test_waiting_approval_stops_new_message_without_saving_it(self) -> None:
+        with (
+            patch("services.chats.user_approvals.is_waiting", return_value=True),
+            patch("services.chats.user_chats.save") as save_chat,
+            patch("services.chats.user_chat_messages.create") as create_message,
+            patch("services.chats.ask_with_tools") as ask,
+        ):
+            result = ask_and_save("Another question", self.clinic_user, "thread-1")
+
+        self.assertTrue(result["waiting_for_approval"])
+        self.assertEqual(
+            result["reply"],
+            "We're still waiting on the front desk. I'll reply here as soon as they answer.",
+        )
+        save_chat.assert_not_called()
+        create_message.assert_not_called()
+        ask.assert_not_called()
+
+    def test_paused_result_creates_approval_without_saving_answer(self) -> None:
+        with (
+            patch("services.chats.user_chats.save", return_value=_chat()),
+            patch(
+                "services.chats.user_chat_messages.create",
+                return_value=_message(),
+            ) as create_message,
+            patch(
+                "services.chats.ask_with_tools",
+                return_value={
+                    "reply": "I've sent this to the front desk.",
+                    "tool_calls": [],
+                    "input_tokens": 20,
+                    "output_tokens": 5,
+                    "paused": {
+                        "tool_name": "book_appointment",
+                        "args": {"calendar_id": 42, "reason": "knee pain"},
+                    },
+                },
+            ),
+            patch("services.chats.user_approvals.create") as create_approval,
+            patch("services.chats.user_chat_messages.save_answer") as save_answer,
+            patch("services.chats.generate_title") as generate_title,
+        ):
+            result = ask_and_save("Book that slot", self.clinic_user, "thread-1")
+
+        create_approval.assert_called_once_with(
+            7,
+            "thread-1",
+            42,
+            "book_appointment",
+            {"calendar_id": 42, "reason": "knee pain"},
+        )
+        create_message.assert_called_once()
+        save_answer.assert_not_called()
+        generate_title.assert_not_called()
+        self.assertTrue(result["waiting_for_approval"])
 
     def test_title_has_between_three_and_six_words(self) -> None:
         model = Mock()

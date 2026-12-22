@@ -76,6 +76,35 @@ class InputGuardrailTests(unittest.TestCase):
             input_guard.INTENT_REPLIES["off_topic"],
         )
 
+    def test_judge_receives_authenticated_role_from_context(self) -> None:
+        admin = ClinicUser(
+            profile={"id": 1, "role": "admin"},
+            facts=[],
+            notes=[],
+            preferences=[],
+        )
+        judge = Mock()
+        judge.invoke.return_value = {
+            "structured_response": input_guard.InputCheck(
+                safe=True,
+                injection_type="none",
+                emergency=False,
+                intent="appointments",
+                reason="The user asks about bookings.",
+            )
+        }
+        with (
+            patch.object(input_guard, "_get_guard", return_value=judge),
+            patch.object(input_guard, "get_config", return_value={"configurable": {"thread_id": "thread-admin"}}),
+        ):
+            input_guard.input_guardrails.before_agent(
+                self.state,
+                Mock(context=admin),
+            )
+
+        judge_input = judge.invoke.call_args.args[0]["messages"][0].content
+        self.assertIn("User's role: admin", judge_input)
+
 
 if __name__ == "__main__":
     unittest.main()

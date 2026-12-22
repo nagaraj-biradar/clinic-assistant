@@ -39,3 +39,32 @@ def get_open_slots(
                     raise RuntimeError("Database returned an invalid calendar row.")
                 slots.append(OpenSlot(*row))
             return slots
+
+
+def find_slot_details(calendar_id: int) -> dict[str, object] | None:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT calendar.id, doctor.full_name, doctor.speciality,
+                       calendar.starts_at
+                FROM doctor_calendar AS calendar
+                JOIN doctors AS doctor
+                    ON doctor.id = calendar.doctor_id
+                    AND doctor.void_sw = false
+                WHERE calendar.id = %s
+                  AND calendar.void_sw = false
+                """,
+                (calendar_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return None
+            if not isinstance(row, tuple):
+                raise RuntimeError("Database returned an invalid calendar detail row.")
+            return {
+                "calendar_id": row[0],
+                "doctor_name": row[1],
+                "speciality": row[2],
+                "starts_at": row[3],
+            }

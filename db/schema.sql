@@ -1,3 +1,6 @@
+DROP TABLE IF EXISTS user_approvals CASCADE;
+DROP TABLE IF EXISTS user_chat_messages CASCADE;
+DROP TABLE IF EXISTS user_chats CASCADE;
 DROP TABLE IF EXISTS sent_emails CASCADE;
 DROP TABLE IF EXISTS user_output_events CASCADE;
 DROP TABLE IF EXISTS user_guardrail_events CASCADE;
@@ -42,6 +45,35 @@ CREATE TABLE users (
     )
 );
 CREATE UNIQUE INDEX users_email_active_uq ON users(email) WHERE void_sw = false;
+
+CREATE TABLE user_chats (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id),
+    thread_id text NOT NULL,
+    title text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL REFERENCES users(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by bigint NOT NULL REFERENCES users(id),
+    void_sw boolean NOT NULL DEFAULT false
+);
+CREATE UNIQUE INDEX user_chats_thread_id_uq ON user_chats(thread_id) WHERE NOT void_sw;
+
+CREATE TABLE user_chat_messages (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_id bigint NOT NULL REFERENCES user_chats(id),
+    question text NOT NULL,
+    ai_answer text,
+    message_sent_at timestamptz NOT NULL DEFAULT now(),
+    response_recvd_at timestamptz,
+    input_tokens integer,
+    output_tokens integer,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL REFERENCES users(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by bigint NOT NULL REFERENCES users(id),
+    void_sw boolean NOT NULL DEFAULT false
+);
 
 CREATE TABLE insurance_plans (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -188,6 +220,26 @@ CREATE TABLE user_output_events (
     reason text NOT NULL,
     rewritten_reply text,
     escalated boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL REFERENCES users(id),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by bigint NOT NULL REFERENCES users(id),
+    void_sw boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE user_approvals (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id),
+    thread_id text NOT NULL,
+    chat_message_id bigint NOT NULL REFERENCES user_chat_messages(id),
+    tool_name text NOT NULL,
+    args jsonb NOT NULL,
+    status text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'edited', 'rejected')),
+    edited_args jsonb,
+    reject_reason text,
+    decided_by bigint REFERENCES users(id),
+    decided_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by bigint NOT NULL REFERENCES users(id),
     updated_at timestamptz NOT NULL DEFAULT now(),

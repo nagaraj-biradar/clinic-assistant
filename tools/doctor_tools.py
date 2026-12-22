@@ -6,6 +6,9 @@ from langchain.tools import ToolRuntime, tool
 
 from models.user_memory import ClinicUser
 from repositories import doctor_calendar, doctors, insurance_plans
+from tools.errors import ToolError
+
+
 CLINIC_TZ = ZoneInfo("America/Los_Angeles")
 
 
@@ -55,11 +58,13 @@ def get_open_slots_for_doctor(
     try:
         clinic_date = Date.fromisoformat(date)
     except ValueError as exc:
-        raise ValueError("Date must use YYYY-MM-DD format.") from exc
+        raise ToolError("Date must use YYYY-MM-DD format.") from exc
     if clinic_date.isoformat() != date:
-        raise ValueError("Date must use YYYY-MM-DD format.")
+        raise ToolError("Date must use YYYY-MM-DD format.")
     if doctor_id < 1:
-        raise ValueError("Doctor ID must be a positive integer.")
+        raise ToolError("Doctor ID must be a positive integer.")
+    if doctors.find_by_id(doctor_id) is None:
+        raise ToolError(f"No doctor with ID {doctor_id} was found.")
 
     start_of_day = datetime.combine(clinic_date, time.min, CLINIC_TZ)
     start_of_next_day = start_of_day + timedelta(days=1)

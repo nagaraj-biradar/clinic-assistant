@@ -8,7 +8,7 @@ from agents.clinic_agent import ToolCallResult, ask_with_tools
 from config.groq_models import GPT_OSS_MODEL, QWEN_MODEL
 from models.user_chat import UserChat
 from models.user_memory import ClinicUser
-from repositories import user_chat_messages, user_chats
+from repositories import user_approvals, user_chat_messages, user_chats
 from util.redact import redact
 
 
@@ -18,8 +18,11 @@ logger = logging.getLogger(__name__)
 class ChatResponse(TypedDict):
     reply: str
     tool_calls: list[ToolCallResult]
-    intent: NotRequired[str]
-    judge_reason: NotRequired[str]
+    waiting_for_approval: bool
+    intent: NotRequired[str | None]
+    judge_reason: NotRequired[str | None]
+    rejected_response: NotRequired[object | None]
+    new_response: NotRequired[object | None]
 
 
 def generate_title(question: str) -> str:
@@ -75,24 +78,46 @@ def ask_and_save(
     clinic_user: ClinicUser,
     thread_id: str,
 ) -> ChatResponse:
+    """Ask a question to the assistant and save the conversation to the database."""
     question = redact(question)
+    if user_approvals.is_waiting(thread_id):
+        return {
+            "reply": (
+                "We're still waiting on the front desk. "
+                "I'll reply here as soon as they answer."
+            ),
+            "tool_calls": [],
+            "waiting_for_approval": True,
+        }
+
     user_id = _clinic_user_id(clinic_user)
     chat: UserChat = user_chats.save(user_id, thread_id)
     message = user_chat_messages.create(chat.id, question, user_id)
     result = ask_with_tools(question, clinic_user, thread_id)
-    user_chat_messages.save_answer(
-        message.id,
-        result["reply"],
-        result["input_tokens"],
-        result["output_tokens"],
-        user_id,
-    )
-    if chat.title is None and result["input_tokens"] > 0:
+    paused = result.get("paused")
+    if paused is not None:
+        user_approvals.create(
+            user_id,
+            thread_id,
+            message.id,
+            paused["tool_name"],
+            paused["args"],
+        )
+    else:
+        user_chat_messages.save_answer(
+            message.id,
+            result["reply"],
+            result["input_tokens"],
+            result["output_tokens"],
+            user_id,
+        )
+    if paused is None and chat.title is None and result["input_tokens"] > 0:
         title = generate_title(question)
         user_chats.save_title(chat.id, title, user_id)
     response: ChatResponse = {
         "reply": result["reply"],
         "tool_calls": result["tool_calls"],
+        "waiting_for_approval": paused is not None,
     }
     intent = result.get("intent")
     judge_reason = result.get("judge_reason")
