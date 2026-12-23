@@ -5,10 +5,11 @@ from unittest.mock import Mock
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
 
 from langchain.agents.middleware import ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from middleware.user_profile_middleware import user_profile_middleware
 from models.user_memory import ClinicUser
+from prompts.prompts import SYSTEM_PROMPT
 
 
 class UserProfileMiddlewareTests(unittest.TestCase):
@@ -19,9 +20,12 @@ class UserProfileMiddlewareTests(unittest.TestCase):
             notes=[],
             preferences=[],
         )
+        system_message = SystemMessage(content=SYSTEM_PROMPT)
+        original_messages = [HumanMessage(content="Hello")]
         request = ModelRequest(
             model=Mock(),
-            messages=[],
+            messages=original_messages,
+            system_message=system_message,
             runtime=Mock(context=clinic_user),
         )
         captured_requests = []
@@ -32,10 +36,18 @@ class UserProfileMiddlewareTests(unittest.TestCase):
 
         user_profile_middleware.wrap_model_call(request, handler)
 
-        prompt = captured_requests[0].system_message.content
-        self.assertIn("Authenticated role: admin", prompt)
-        self.assertIn("use get_all_bookings", prompt)
-        self.assertIn("do not refuse those authorized requests", prompt)
+        captured = captured_requests[0]
+        self.assertIs(captured.system_message, system_message)
+        self.assertEqual(len(captured.messages), len(original_messages))
+        self.assertIn("use get_all_bookings", captured.system_message.content)
+        self.assertIn(
+            "do not refuse those authorized requests",
+            captured.system_message.content,
+        )
+        context_prompt = captured.messages[0].content
+        self.assertIsInstance(captured.messages[0], HumanMessage)
+        self.assertIn("Authenticated role: admin", context_prompt)
+        self.assertIn("Hello", context_prompt)
 
     def test_non_admin_context_is_prompted_as_patient(self) -> None:
         clinic_user = ClinicUser(
@@ -57,8 +69,40 @@ class UserProfileMiddlewareTests(unittest.TestCase):
 
         user_profile_middleware.wrap_model_call(request, handler)
 
-        prompt = captured_requests[0].system_message.content
+        prompt = captured_requests[0].messages[0].content
         self.assertIn("Authenticated role: patient", prompt)
+
+    def test_keeps_system_prompt_identical_across_users(self) -> None:
+        system_message = SystemMessage(content=SYSTEM_PROMPT)
+        captured_system_messages: list[SystemMessage | None] = []
+
+        def handler(model_request):
+            captured_system_messages.append(model_request.system_message)
+            return ModelResponse(result=[AIMessage(content="ok")])
+
+        for clinic_user in (
+            ClinicUser(
+                profile={"id": 1, "role": "admin", "full_name": "David Miller"},
+                facts=[],
+                notes=[],
+                preferences=[],
+            ),
+            ClinicUser(
+                profile={"id": 23, "role": "patient", "full_name": "Jane Doe"},
+                facts=[],
+                notes=[],
+                preferences=[],
+            ),
+        ):
+            request = ModelRequest(
+                model=Mock(),
+                messages=[HumanMessage(content="Hello")],
+                system_message=system_message,
+                runtime=Mock(context=clinic_user),
+            )
+            user_profile_middleware.wrap_model_call(request, handler)
+
+        self.assertEqual(captured_system_messages, [system_message, system_message])
 
 
 if __name__ == "__main__":

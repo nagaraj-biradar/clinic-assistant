@@ -8,7 +8,7 @@ load_dotenv()
 from config.database import DatabaseConnectionError
 from models.user import User
 from services.auth import check_login, load_clinic_user
-from services.chats import ask_and_save
+from services.chats import ask_and_save 
 
 
 def login() -> User:

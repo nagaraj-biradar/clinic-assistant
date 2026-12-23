@@ -7,7 +7,7 @@ os.environ["GROQ_API_KEY"] = "test"
 import httpx
 from groq import BadRequestError
 from langchain.agents.middleware import ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 
 from middleware.groq_tool_call_middleware import (
@@ -166,8 +166,9 @@ class GroqToolCallRecoveryMiddlewareTests(unittest.TestCase):
         self.assertIs(result, response)
         self.assertEqual(len(routed_requests), 2)
         self.assertIs(routed_requests[1].system_message, request.system_message)
-        correction_message = routed_requests[1].messages[0]
-        self.assertIsInstance(correction_message, SystemMessage)
+        self.assertEqual(routed_requests[1].messages[:-1], request.messages)
+        correction_message = routed_requests[1].messages[-1]
+        self.assertIsInstance(correction_message, HumanMessage)
         self.assertIn("book harass appointment", correction_message.content)
         self.assertIn("book_appointment, cancel_appointment", correction_message.content)
 
@@ -263,32 +264,45 @@ class GroqToolCallRecoveryMiddlewareTests(unittest.TestCase):
         self.assertIs(result, response)
         self.assertEqual(calls, 2)
 
-    def test_does_not_retry_other_bad_requests(self) -> None:
+    def test_retries_output_parse_failed_error(self) -> None:
         error = BadRequestError(
             "Error code: 400",
             response=httpx.Response(
                 400,
-                request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+                request=httpx.Request(
+                    "POST",
+                    "https://api.groq.com/openai/v1/chat/completions",
+                ),
             ),
-            body={"error": {"message": "Invalid tool schema", "code": "invalid_request_error"}},
+            body={
+                "error": {
+                    "message": "Parsing failed.",
+                    "type": "invalid_request_error",
+                    "code": "output_parse_failed",
+                    "failed_generation": "",
+                }
+            },
         )
         request = ModelRequest(
             model=ChatGroq(model="openai/gpt-oss-20b"),
-            messages=[],
+            messages=[HumanMessage(content="Hello")],
         )
+        response = ModelResponse(result=[AIMessage(content="Recovered.")])
         calls = 0
 
         def handler(_: ModelRequest) -> ModelResponse:
             nonlocal calls
             calls += 1
-            raise error
+            if calls == 1:
+                raise error
+            return response
 
-        middleware = GroqToolCallRecoveryMiddleware(["save_intake_answer"])
-        with self.assertRaises(BadRequestError):
-            middleware.wrap_model_call(request, handler)
+        middleware = GroqToolCallRecoveryMiddleware(["book_appointment"])
+        with patch("middleware.groq_tool_call_middleware.time.sleep"):
+            result = middleware.wrap_model_call(request, handler)
 
-        self.assertEqual(calls, 1)
-
+        self.assertIs(result, response)
+        self.assertEqual(calls, 2)
 
     def test_retries_registered_tool_when_arguments_are_not_json(self) -> None:
         error = BadRequestError(
@@ -331,6 +345,32 @@ class GroqToolCallRecoveryMiddlewareTests(unittest.TestCase):
 
         self.assertIs(result, response)
         self.assertEqual(calls, 2)
+
+    def test_does_not_retry_other_bad_requests(self) -> None:
+        error = BadRequestError(
+            "Error code: 400",
+            response=httpx.Response(
+                400,
+                request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+            ),
+            body={"error": {"message": "Invalid tool schema", "code": "invalid_request_error"}},
+        )
+        request = ModelRequest(
+            model=ChatGroq(model="openai/gpt-oss-20b"),
+            messages=[],
+        )
+        calls = 0
+
+        def handler(_: ModelRequest) -> ModelResponse:
+            nonlocal calls
+            calls += 1
+            raise error
+
+        middleware = GroqToolCallRecoveryMiddleware(["save_intake_answer"])
+        with self.assertRaises(BadRequestError):
+            middleware.wrap_model_call(request, handler)
+
+        self.assertEqual(calls, 1)
 
 
 if __name__ == "__main__":

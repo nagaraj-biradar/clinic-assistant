@@ -35,12 +35,19 @@ class GroqModelRouterMiddleware(AgentMiddleware):
                 getattr(request.model, "model_name", request.model),
                 getattr(self._fallback_model, "model_name", self._fallback_model),
             )
+            existing_system = (
+                request.system_message.content
+                if request.system_message is not None
+                else ""
+            )
+            fallback_system = (
+                f"{existing_system}\n\n{FALLBACK_CONTEXT_PROMPT}"
+                if isinstance(existing_system, str) and existing_system
+                else FALLBACK_CONTEXT_PROMPT
+            )
             return handler(
                 request.override(
                     model=self._fallback_model,
-                    messages=[
-                        SystemMessage(content=FALLBACK_CONTEXT_PROMPT),
-                        *request.messages,
-                    ],
+                    system_message=SystemMessage(content=fallback_system),
                 )
             )

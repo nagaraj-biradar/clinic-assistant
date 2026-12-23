@@ -70,14 +70,12 @@ class GroqModelRouterMiddlewareTests(unittest.TestCase):
         self.assertIs(routed_requests[0].model, primary_model)
         self.assertIs(routed_requests[1].model, fallback_model)
         fallback_request = routed_requests[1]
-        self.assertIs(fallback_request.system_message, request.system_message)
         self.assertEqual(fallback_request.tools, tools)
         self.assertEqual(fallback_request.state, request.state)
         self.assertEqual(fallback_request.model_settings, request.model_settings)
-        self.assertEqual(fallback_request.messages[1:], messages)
-        handoff_message = fallback_request.messages[0]
-        self.assertIsInstance(handoff_message, SystemMessage)
-        self.assertEqual(handoff_message.content, FALLBACK_CONTEXT_PROMPT)
+        self.assertEqual(fallback_request.messages, messages)
+        self.assertIn("Clinic assistant instructions.", fallback_request.system_message.content)
+        self.assertIn(FALLBACK_CONTEXT_PROMPT, fallback_request.system_message.content)
 
     def test_propagates_rate_limit_from_fallback_model(self) -> None:
         primary_model = ChatGroq(model="qwen/qwen3.8-27b")

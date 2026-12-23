@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 
 from groq import BadRequestError
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,17 @@ def _tool_use_error_message(error: BadRequestError) -> str | None:
     return message
 
 
+def _is_output_parse_failed_error(error: BadRequestError) -> bool:
+    body = error.body
+    if not isinstance(body, dict):
+        return False
+    details = body.get("error")
+    return (
+        isinstance(details, dict)
+        and details.get("code") == "output_parse_failed"
+    )
+
+
 def _is_malformed_json_tool_call_error(
     error: BadRequestError,
     registered_tool_names: frozenset[str],
@@ -108,7 +119,10 @@ def _request_with_tool_name_correction(
         "calling a tool."
     )
     return request.override(
-        messages=[SystemMessage(content=correction), *request.messages],
+        messages=[
+            *request.messages,
+            HumanMessage(content=f"<system>\n{correction}\n</system>"),
+        ],
     )
 
 
@@ -192,6 +206,14 @@ class GroqToolCallRecoveryMiddleware(AgentMiddleware):
                     logger.warning(
                         "Groq could not parse registered tool call arguments "
                         "as JSON; retrying model request (attempt %d of %d).",
+                        attempt + 1,
+                        MAX_RETRIES,
+                    )
+                elif _is_output_parse_failed_error(error):
+                    retry_request = request
+                    logger.warning(
+                        "Groq returned an unparseable generation; retrying "
+                        "model request (attempt %d of %d).",
                         attempt + 1,
                         MAX_RETRIES,
                     )
