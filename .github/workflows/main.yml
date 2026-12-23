@@ -1,0 +1,76 @@
+name: Evals
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-evals:
+    name: Offline evals
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run offline evals
+        run: uv run python evals/run_evals.py
+
+      - name: Run unit tests
+        run: uv run python -m unittest discover -s tests
+
+  langsmith-evals:
+    name: LangSmith evals
+    needs: offline-evals
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      LANGSMITH_PROJECT: ${{ vars.LANGSMITH_PROJECT || 'Clinic Assistant' }}
+      LANGSMITH_TRACING: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Check LangSmith secret
+        id: langsmith_secret
+        run: |
+          if [ -z "$LANGSMITH_API_KEY" ]; then
+            echo "LANGSMITH_API_KEY is not configured; skipping LangSmith evals."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync dataset and run LangSmith evals
+        if: steps.langsmith_secret.outputs.available == 'true'
+        run: uv run python evals/run_evals.py --push --langsmith
