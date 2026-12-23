@@ -290,5 +290,48 @@ class GroqToolCallRecoveryMiddlewareTests(unittest.TestCase):
         self.assertEqual(calls, 1)
 
 
+    def test_retries_registered_tool_when_arguments_are_not_json(self) -> None:
+        error = BadRequestError(
+            "Error code: 400",
+            response=httpx.Response(
+                400,
+                request=httpx.Request(
+                    "POST",
+                    "https://api.groq.com/openai/v1/chat/completions",
+                ),
+            ),
+            body={
+                "error": {
+                    "message": "Failed to parse tool call arguments as JSON",
+                    "type": "invalid_request_error",
+                    "code": "tool_use_failed",
+                    "failed_generation": (
+                        '{"name": "get_doctors", "arguments": {""}"}'
+                    ),
+                }
+            },
+        )
+        request = ModelRequest(
+            model=ChatGroq(model="openai/gpt-oss-20b"),
+            messages=[],
+        )
+        response = ModelResponse(result=[AIMessage(content="Recovered.")])
+        calls = 0
+
+        def handler(_: ModelRequest) -> ModelResponse:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise error
+            return response
+
+        middleware = GroqToolCallRecoveryMiddleware(["get_doctors"])
+        with patch("middleware.groq_tool_call_middleware.time.sleep"):
+            result = middleware.wrap_model_call(request, handler)
+
+        self.assertIs(result, response)
+        self.assertEqual(calls, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

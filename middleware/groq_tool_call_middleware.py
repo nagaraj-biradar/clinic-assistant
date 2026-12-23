@@ -58,6 +58,31 @@ def _tool_use_error_message(error: BadRequestError) -> str | None:
     return message
 
 
+def _is_malformed_json_tool_call_error(
+    error: BadRequestError,
+    registered_tool_names: frozenset[str],
+) -> bool:
+    body = error.body
+    if not isinstance(body, dict):
+        return False
+    details = body.get("error")
+    if (
+        not isinstance(details, dict)
+        or details.get("code") != "tool_use_failed"
+    ):
+        return False
+    message = details.get("message")
+    failed_generation = details.get("failed_generation")
+    if (
+        not isinstance(message, str)
+        or "failed to parse tool call arguments as json" not in message.casefold()
+        or not isinstance(failed_generation, str)
+    ):
+        return False
+    match = re.search(r'"name"\s*:\s*"([^"]+)"', failed_generation)
+    return match is not None and match.group(1) in registered_tool_names
+
+
 def _unregistered_tool_name(error: BadRequestError) -> str | None:
     message = _tool_use_error_message(error)
     if message is None:
@@ -156,6 +181,17 @@ class GroqToolCallRecoveryMiddleware(AgentMiddleware):
                     logger.warning(
                         "Groq rejected a malformed tool call; retrying model "
                         "request (attempt %d of %d).",
+                        attempt + 1,
+                        MAX_RETRIES,
+                    )
+                elif _is_malformed_json_tool_call_error(
+                    error,
+                    self._registered_tool_names,
+                ):
+                    retry_request = request
+                    logger.warning(
+                        "Groq could not parse registered tool call arguments "
+                        "as JSON; retrying model request (attempt %d of %d).",
                         attempt + 1,
                         MAX_RETRIES,
                     )
