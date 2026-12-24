@@ -68,6 +68,29 @@ def find_by_id(approval_id: int) -> UserApproval | None:
             return UserApproval(*row)
 
 
+def find_pending_by_thread(thread_id: str) -> UserApproval | None:
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT {_RETURNING}
+                FROM user_approvals
+                WHERE thread_id = %s
+                  AND status = 'pending'
+                  AND void_sw = false
+                ORDER BY created_at, id
+                LIMIT 1
+                """,
+                (thread_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return None
+            if not isinstance(row, tuple):
+                raise RuntimeError("Database returned an invalid pending approval.")
+            return UserApproval(*row)
+
+
 def find_pending() -> list[dict[str, Any]]:
     with connection.transaction():
         with connection.cursor() as cursor:

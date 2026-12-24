@@ -225,3 +225,6 @@ __marimo__/
 
 # notes
 curls.txt
+
+# Generated evaluation runs and reports
+evals/results/

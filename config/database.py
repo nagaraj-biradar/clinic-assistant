@@ -106,3 +106,10 @@ def get_checkpoint_pool() -> ConnectionPool[dict[str, Any]]:
             pool.open(wait=True, timeout=15)
             _checkpoint_pool = pool
         return _checkpoint_pool
+
+
+conn = psycopg.connect(
+    os.environ["DATABASE_URL"],
+    autocommit=True,
+    row_factory=dict_row,
+)

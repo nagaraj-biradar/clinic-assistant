@@ -196,6 +196,7 @@ def decide_approval(
         )
         return {
             "reply": result["reply"],
+            "tool_calls": result["tool_calls"],
             "waiting_for_approval": True,
         }
 
@@ -209,5 +210,6 @@ def decide_approval(
     )
     return {
         "reply": result["reply"],
+        "tool_calls": result["tool_calls"],
         "waiting_for_approval": False,
     }

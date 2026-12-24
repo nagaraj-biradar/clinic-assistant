@@ -111,6 +111,48 @@ class ApprovalRepositoryTests(unittest.TestCase):
         self.assertIn("ORDER BY approval.created_at", query)
         self.assertIn("approval.status = 'pending'", query)
 
+    def test_find_pending_by_thread_returns_active_pending_approval(self) -> None:
+        now = datetime.now(timezone.utc)
+        row = (
+            12,
+            7,
+            "thread-7",
+            42,
+            "book_appointment",
+            {"calendar_id": 45, "reason": "knee pain"},
+            "pending",
+            None,
+            None,
+            None,
+            None,
+            now,
+            7,
+            now,
+            7,
+            False,
+        )
+        with patch("repositories.user_approvals.connection") as connection:
+            cursor = connection.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = row
+
+            pending = user_approvals.find_pending_by_thread("thread-7")
+
+        self.assertEqual(pending, UserApproval(*row))
+        query = cursor.execute.call_args.args[0]
+        self.assertIn("thread_id = %s", query)
+        self.assertIn("status = 'pending'", query)
+        self.assertIn("void_sw = false", query)
+        self.assertEqual(cursor.execute.call_args.args[1], ("thread-7",))
+
+    def test_find_pending_by_thread_returns_none_when_no_pending_row_exists(self) -> None:
+        with patch("repositories.user_approvals.connection") as connection:
+            cursor = connection.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = None
+
+            pending = user_approvals.find_pending_by_thread("thread-7")
+
+        self.assertIsNone(pending)
+
     def test_reopen_clears_decision_fields(self) -> None:
         with patch("repositories.user_approvals.connection") as connection:
             cursor = connection.cursor.return_value.__enter__.return_value

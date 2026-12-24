@@ -92,6 +92,7 @@ def main() -> None:
 
             today = datetime.now(CLINIC_TZ).date()
             calendar_days = [today + timedelta(days=offset) for offset in range(14)]
+            weekdays = [day for day in calendar_days if day.weekday() < 5]
             fridays = [day for day in calendar_days if day.weekday() == 4]
             first_friday = fridays[0] if fridays else None
             slot_by_doctor_and_day: dict[tuple[str, date], int] = {}
@@ -115,13 +116,38 @@ def main() -> None:
                                 if (doctor_name, day) not in slot_by_doctor_and_day and status == "open":
                                     slot_by_doctor_and_day[(doctor_name, day)] = calendar_id
 
-            for patient_name, email, doctor_name, reason in [
-                ("Sachin Patel", "sachin@example.com", "Dr. James Carter", "annual checkup"),
-                ("Brian Thompson", "brian@example.com", "Dr. Meera Iyer", "skin rash"),
-            ]:
+            seeded_appointments = [
+                (
+                    "APT-770460",
+                    "sachin@example.com",
+                    "Dr. James Carter",
+                    "annual checkup",
+                    weekdays[0],
+                ),
+                (
+                    "APT-770461",
+                    "brian@example.com",
+                    "Dr. Meera Iyer",
+                    "skin rash",
+                    weekdays[0],
+                ),
+                (
+                    "APT-770462",
+                    "sachin@example.com",
+                    "Dr. Sarah Lee",
+                    "follow-up",
+                    weekdays[3],
+                ),
+            ]
+            for (
+                booking_code,
+                email,
+                doctor_name,
+                reason,
+                appointment_day,
+            ) in seeded_appointments:
                 cur.execute("SELECT id FROM users WHERE email = %s AND void_sw = false", (email,))
                 patient_id = cur.fetchone()[0]
-                appointment_day = next(day for day in calendar_days if day.weekday() < 5)
                 calendar_id = slot_by_doctor_and_day[(doctor_name, appointment_day)]
                 cur.execute(
                     "UPDATE doctor_calendar SET status = 'booked', updated_by = %s WHERE id = %s",
@@ -129,9 +155,9 @@ def main() -> None:
                 )
                 cur.execute(
                     """INSERT INTO user_appointments
-                       (user_id, calendar_id, reason, status, created_by, updated_by)
-                       VALUES (%s, %s, %s, 'booked', %s, %s)""",
-                    (patient_id, calendar_id, reason, david_id, david_id),
+                       (booking_code, user_id, calendar_id, reason, status, created_by, updated_by)
+                       VALUES (%s, %s, %s, %s, 'booked', %s, %s)""",
+                    (booking_code, patient_id, calendar_id, reason, david_id, david_id),
                 )
 
             tables = [

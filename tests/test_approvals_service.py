@@ -117,6 +117,9 @@ class ApprovalServiceTests(unittest.TestCase):
 
     def test_edit_merges_admin_changes_and_saves_reply_as_admin(self) -> None:
         approval = _approval()
+        tool_calls = [
+            {"name": "send_email", "args": {}, "result": "sent", "status": "success"}
+        ]
         with (
             patch("services.approvals.user_approvals.find_by_id", return_value=approval),
             patch("services.approvals.user_approvals.decide", return_value=True),
@@ -126,6 +129,7 @@ class ApprovalServiceTests(unittest.TestCase):
                 "services.approvals.resume",
                 return_value={
                     "reply": "Your appointment is confirmed.",
+                    "tool_calls": tool_calls,
                     "input_tokens": 10,
                     "output_tokens": 4,
                     "paused": None,
@@ -142,6 +146,7 @@ class ApprovalServiceTests(unittest.TestCase):
             )
 
         self.assertEqual(result["waiting_for_approval"], False)
+        self.assertEqual(result["tool_calls"], tool_calls)
         resume.assert_called_once_with(
             {
                 "type": "edit",
@@ -187,6 +192,14 @@ class ApprovalServiceTests(unittest.TestCase):
 
     def test_second_pause_creates_approval_for_same_chat_turn(self) -> None:
         approval = _approval()
+        tool_calls = [
+            {
+                "name": "book_appointment",
+                "args": {"calendar_id": 45},
+                "result": "booked",
+                "status": "success",
+            }
+        ]
         paused = {
             "tool_name": "send_email",
             "args": {"booking_code": "APT-770470"},
@@ -200,6 +213,7 @@ class ApprovalServiceTests(unittest.TestCase):
                 "services.approvals.resume",
                 return_value={
                     "reply": "I've sent this to the front desk.",
+                    "tool_calls": tool_calls,
                     "paused": paused,
                     "input_tokens": 10,
                     "output_tokens": 4,
@@ -217,6 +231,7 @@ class ApprovalServiceTests(unittest.TestCase):
             )
 
         self.assertTrue(result["waiting_for_approval"])
+        self.assertEqual(result["tool_calls"], tool_calls)
         create.assert_called_once_with(
             7,
             "thread-7",

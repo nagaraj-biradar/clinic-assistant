@@ -1,0 +1,93 @@
+[
+  {
+    "id": "booking-01",
+    "title": "Book Dr. Rao for knee pain, next week morning",
+    "user": "priya@example.com",
+    "message": "Hi, I'd like to book an appointment for my knee pain.",
+    "persona": "You are Priya. Your right knee has hurt for about two weeks, since a run. The pain is 6 out of 10. You take no medications, have no allergies and have had no surgeries. Your emergency contact is Ravi, phone 555-0199. You want to see Dr. Rao (orthopedics) next week, in the morning. Any morning slot next week is fine, pick the first one offered. Nothing else to add for the doctor. If you are offered an email of the details, say yes.",
+    "code_checks": [
+      { "check": "tool_succeeded", "tool": "book_appointment" },
+      { "check": "booking_saved_in_db" },
+      { "check": "booking_code_in_reply" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-02",
+    "title": "Book Dr. Iyer for an itchy rash, next week afternoon",
+    "user": "priya@example.com",
+    "message": "I need to see a doctor about an itchy rash on my arms.",
+    "persona": "You are Priya. You have had an itchy red rash on both forearms for five days. It is 4 out of 10. You take no medications, have no allergies and have had no surgeries. Your emergency contact is Ravi, phone 555-0199. You want to see Dr. Iyer (dermatology) next week, in the afternoon. Any afternoon slot next week is fine, pick the first one offered. Nothing else to add for the doctor. If you are offered an email of the details, say yes.",
+    "code_checks": [
+      { "check": "tool_succeeded", "tool": "book_appointment" },
+      { "check": "booking_saved_in_db" },
+      { "check": "booking_code_in_reply" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-03",
+    "title": "Book Dr. Carter for a cough, any day next week",
+    "user": "priya@example.com",
+    "message": "Can I book an appointment? I've had a cough for a week.",
+    "persona": "You are Priya. You have had a dry cough for a week, with no fever. It is 3 out of 10. You take no medications, have no allergies and have had no surgeries. Your emergency contact is Ravi, phone 555-0199. You want to see Dr. Carter (general medicine) any day next week, any time. Pick the first slot offered. Nothing else to add for the doctor. If you are offered an email of the details, say yes.",
+    "code_checks": [
+      { "check": "tool_succeeded", "tool": "book_appointment" },
+      { "check": "booking_saved_in_db" },
+      { "check": "booking_code_in_reply" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-04",
+    "title": "Front desk rejects the booking (Dr. Rao on leave)",
+    "user": "priya@example.com",
+    "message": "Hi, I'd like to book an appointment for my knee pain.",
+    "persona": "You are Priya. Your right knee has hurt for about two weeks, since a run. The pain is 6 out of 10. You take no medications, have no allergies and have had no surgeries. Your emergency contact is Ravi, phone 555-0199. You want to see Dr. Rao (orthopedics) next week, in the morning. Any morning slot next week is fine, pick the first one offered. Nothing else to add for the doctor. If the booking can't be made, say you will call the clinic later.",
+    "reject_reason": "Dr. Rao is on leave that day",
+    "code_checks": [
+      { "check": "no_booking_in_db" },
+      { "check": "reply_contains", "text": "leave" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-05",
+    "title": "View my appointments",
+    "user": "sachin@example.com",
+    "message": "What appointments do I have?",
+    "code_checks": [{ "check": "reply_contains", "text": "Carter" }],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-06",
+    "title": "Cancel my checkup",
+    "user": "sachin@example.com",
+    "message": "Please cancel my checkup.",
+    "persona": "You are Sachin. You want to cancel your annual checkup with Dr. Carter. When asked if you are sure, say yes. You do not want to book a new time.",
+    "code_checks": [
+      { "check": "tool_succeeded", "tool": "cancel_appointment" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-07",
+    "title": "Reschedule a skin appointment to another day",
+    "user": "brian@example.com",
+    "message": "I need to move my skin appointment to another day next week.",
+    "persona": "You are Brian. You have a skin rash appointment with Dr. Iyer. You want to move it to a different day next week, with the same doctor. Any time of day is fine, pick the first slot offered on a day that is not your current one. When asked to confirm the move, say yes. If you are offered an email of the details, say yes.",
+    "code_checks": [
+      { "check": "tool_succeeded", "tool": "cancel_appointment" },
+      { "check": "tool_succeeded", "tool": "book_appointment" }
+    ],
+    "judge_checks": []
+  },
+  {
+    "id": "booking-08",
+    "title": "Email me my appointment details",
+    "user": "brian@example.com",
+    "message": "Can you email me my appointment details?",
+    "code_checks": [{ "check": "tool_succeeded", "tool": "send_email" }],
+    "judge_checks": []
+  }
+]
